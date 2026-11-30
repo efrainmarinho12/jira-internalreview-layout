@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jira Uhub - Layout pra Internal Review
 // @namespace    https://jira.uhub.biz/
-// @version      6.40.11
+// @version      6.72.0
 // @description  Layout otimizado e responsivo para issues Internal Review (barra de resumo editavel, painel flutuante de metadados, anexos em largura total e coluna de comentarios), com atualizacao automatica, notificacoes e indicador de status.
 // @author       Efra
 // @match        https://jira.uhub.biz/browse/*
@@ -172,18 +172,6 @@ const gid = (i) => document.getElementById(i), q1 = (q) => document.querySelecto
     ensure();
     document.addEventListener('DOMContentLoaded', ensure);
     window.addEventListener('load', ensure);
-    window.addEventListener('load', () => {
-      setTimeout(() => {
-        try {
-          const list = performance.getEntriesByType('resource')
-            .filter((r) => r.transferSize > 0 && r.name.indexOf(location.origin) === 0)
-            .sort((a, b) => b.transferSize - a.transferSize)
-            .slice(0, 15)
-            .map((r) => `${Math.round(r.transferSize / 1024)} KB  ${Math.round(r.duration)} ms  ${r.name.split('?')[0].slice(-90)}`);
-          console.info('[Jira Uhub] baixados da rede (não vieram do cache):\n' + list.join('\n'));
-        } catch (e) { log(e); }
-      }, 3000);
-    });
     window.__uhubEnsureKeyCopy = ensure;
   } catch (e) { log(e); }
 })();
@@ -410,6 +398,7 @@ html.uhub-wide #customfield-panel-1 .property-list .name, html.uhub-wide #custom
 /* Engrenagem de Ajustes na topbar do Jira Fica num <ul class="aui-nav"> proprio, imediatamente a esquerda de #quicksearch-menu, para herdar exatamente o visual nativo dos itens redondos da topbar (mesmo padrao de #uhub-ai-header-item e #system-help-menu). */
 #uhub-settings-header-nav { margin: 0 4px 0 0 !important; padding: 0 !important; list-style: none }
 #uhub-settings-header-nav > li { margin: 0 }
+#uhub-ai-header-item { display: none !important }
 #uhub-settings-btn.aui-button-round, #uhub-review-btn.aui-button-round, #uhub-layout-toggle.aui-button-round { display: inline-flex !important; align-items: center; justify-content: center }
 #uhub-review-btn.uhub-active, #uhub-settings-btn.uhub-active, #uhub-layout-toggle.uhub-active { background-color: var(--aui-appheader-item-active-bg-color, rgba(255,255,255,.2)) !important }
 html.uhub-layout-off #uhub-settings-header-nav > li:not(#uhub-layout-toggle-item) { display: none !important }
@@ -480,6 +469,8 @@ html.uhub-comments-collapsed #addcomment.uhub-pinned-footer { display: none !imp
 html.uhub-comments-collapsed:not(.uhub-beta-open) #uhub-refresh-toast { top: auto; bottom: 58px; left: 50%; right: auto; transform: translateX(-50%) }
 html.uhub-beta-open #uhub-refresh-toast { top: 68px; left: 50%; right: auto; transform: translateX(-50%); z-index: 2147483150; padding: 7px 16px; font-size: 13px; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38) }
 #uhub-refresh-toast.uhub-show { opacity: 0.96 }
+/* Com a coluna fixa ao lado, o toast fica centralizado no espaço vazio entre a topbar e o topo da coluna (à direita do título da issue). Só CSS: as medidas já existem, então não há salto. Gaveta, empilhado, flutuante, minimizado e visualizador mantêm a posição anterior. */
+html.uhub-wide:not(.uhub-float):not(.uhub-narrow):not(.uhub-cstack):not(.uhub-comments-collapsed):not(.uhub-beta-open) #uhub-refresh-toast { top: calc((var(--uhub-topbar-h, 56px) + var(--uhub-header-h, 0px)) / 2); transform: translate(50%, -50%); max-width: calc(var(--uhub-sidebar-w) - 24px); overflow: hidden; text-overflow: ellipsis }
 /* Conteudo movido do Jira dentro da sidebar: remove chrome duplicado */
 #uhub-sidebar-scroll #activitymodule_heading { display: none !important }
 #uhub-sidebar-scroll #activitymodule { border: none !important; box-shadow: none !important; margin: 0 !important; max-width: none !important }
@@ -544,6 +535,12 @@ html.uhub-overlay-compress #uhub-sidebar-scroll { background: var(--uhub-bg); cl
 .uhub-copy-btn:hover { background: rgba(9, 30, 66, 0.08); color: #172b4d }
 .uhub-copy-btn.uhub-copied { color: #00875a }
 #uhub-copy-key { width: 20px; height: 20px; margin-left: 4px }
+/* Copiar chave/link: so com o mouse sobre a trilha; copiar titulo: so com o mouse sobre o titulo (ou o proprio botao). O espaco fica reservado (nada pula) e o teclado continua alcancando (focus-within). Sem mouse (touch), ficam sempre visiveis */
+:is(#uhub-copy-key, #uhub-copy-key-link, #uhub-copy-summary) { transition: opacity 0.12s ease }
+@media (hover: hover) {
+  html.uhub-wide header#stalker .aui-nav-breadcrumbs:not(:hover):not(:has(:is(#uhub-copy-key, #uhub-copy-key-link):focus-visible)) :is(#uhub-copy-key, #uhub-copy-key-link) { opacity: 0; pointer-events: none }
+  html.uhub-wide header#stalker:not(:has(#summary-val:hover, #uhub-copy-summary:hover, #uhub-copy-summary:focus-visible)) #uhub-copy-summary { opacity: 0; pointer-events: none }
+}
 /* Dica de ouro do Jira (pressione m para comentar): removida */
 .hint-container.overflow-ellipsis { display: none !important }
 /* Copiar link do comentario: ao lado do "Responder" (ou da data) */
@@ -557,9 +554,25 @@ html.uhub-att .action-body .image-wrap img:not(.rendericon):hover { transform: s
 /* Titulo + botao de copiar na mesma linha, centralizados verticalmente (flex no container do titulo; a trilha de navegacao ocupa a linha de cima) */
 html.uhub-wide header#stalker .aui-page-header-main { display: flex !important; flex-wrap: wrap; align-items: center }
 html.uhub-wide header#stalker .aui-page-header-main > nav, html.uhub-wide header#stalker .aui-page-header-main > ol { flex: 1 0 100% }
-html.uhub-wide header#stalker .aui-page-header-main > #summary-val { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 34px) }
-html.uhub-wide header#stalker .aui-page-header-main > #summary-val.active { flex: 1 1 auto }
-html.uhub-wide header#stalker #summary-val.active :is(input, textarea) { box-sizing: border-box }
+/* Titulo: a MESMA caixa lendo e editando. Ocupa a linha toda nos dois estados (copiar fica na borda direita); h2 e campo de edicao com fonte, altura de linha, espacamento e borda identicos (borda transparente na leitura); o recuo de -7px alinha o texto a borda da faixa e a trilha. Ao abrir a edicao, a altura de antes fica reservada (--uhub-sum-h, guardada em sumFreeze): nada abaixo sobe nem desce */
+html.uhub-wide header#stalker #summary-val { --uhub-sum-fs: 24px; --uhub-sum-lh: 28px; position: relative; box-sizing: border-box; margin: 0 0 0 -7px !important; padding: 0 !important; border: 0 !important; background: transparent !important }
+/* Largura inicial = linha inteira menos o copiar (26px + 2px): nao cabe ao lado da trilha, entao sempre desce para a linha de baixo e ocupa ela toda, lendo ou editando. (Com largura inicial 0 ele "cabia" no fim da linha da trilha e ficava esmagado) */
+html.uhub-wide header#stalker .aui-page-header-main > #summary-val, html.uhub-wide header#stalker .aui-page-header-main > #summary-val.active { flex: 1 1 calc(100% - 28px) !important; min-width: 0; max-width: none !important }
+html.uhub-wide header#stalker #summary-val > :is(h1, h2), html.uhub-wide header#stalker #summary-val input#summary { display: block; width: 100% !important; max-width: none !important; box-sizing: border-box !important; margin: 0 !important; padding: 2px 6px !important; border-width: 1px !important; border-style: solid !important; border-color: transparent; border-radius: 3px; font-family: inherit !important; font-size: var(--uhub-sum-fs) !important; line-height: var(--uhub-sum-lh) !important; font-weight: 500 !important; letter-spacing: normal !important; color: #172b4d }
+html.uhub-wide header#stalker #summary-val input#summary { height: calc(var(--uhub-sum-lh) + 6px) !important; border-color: var(--uhub-border); background: #ffffff; box-shadow: none; outline: none }
+html.uhub-wide header#stalker #summary-val input#summary:focus { border-color: #4c9aff }
+html.uhub-wide header#stalker #summary-val.inactive:hover > :is(h1, h2) { background: rgba(9, 30, 66, 0.06) }
+html.uhub-wide header#stalker #summary-val :is(form.aui, .inline-edit-fields, .field-group) { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; min-height: 0 !important }
+html.uhub-wide header#stalker #summary-val.active { min-height: var(--uhub-sum-h, auto); z-index: 20 }
+/* Lapis de edicao: invisivel e fora do layout (clicar no texto ja edita). Continua focavel pelo teclado (Tab + Enter); o contorno aparece no proprio titulo */
+html.uhub-wide header#stalker #summary-val.inactive > .overlay-icon { position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap; border: 0 !important; opacity: 0 }
+html.uhub-wide header#stalker #summary-val.inactive > :is(h1, h2) { cursor: text }
+html.uhub-wide header#stalker #summary-val.inactive:has(> .overlay-icon:focus-visible) > :is(h1, h2) { box-shadow: 0 0 0 2px #4c9aff }
+/* Indicador de "salvando": por cima do campo, na borda direita, sem empurrar o texto */
+html.uhub-wide header#stalker #summary-val .overlay-icon.throbber { position: absolute !important; top: 50%; right: 8px; margin: -8px 0 0 !important; float: none !important }
+html.uhub-wide header#stalker #summary-val .save-options { z-index: 21 }
+/* Titulo: quebra so entre palavras, com linhas equilibradas (sem palavra solitaria na ultima linha); nome muito longo sem espaco quebra em vez de vazar */
+html.uhub-wide header#stalker #summary-val { text-wrap: pretty; overflow-wrap: break-word }
 /* Botoes Fixar e reacoes de cada comentario: o Jira os monta por ultimo; o espaco ja fica reservado para nada pular */
 html.uhub-wide .action-links.action-comment-actions { min-height: 24px }
 html.uhub-wide .action-links.action-comment-actions > jira-comment-pins { display: inline-block; vertical-align: middle; min-width: 36px; min-height: 20px }
@@ -575,6 +588,64 @@ html.uhub-wide .action-links.action-comment-actions > jira-comment-reactions { d
 #uhub-sidebar-scroll .activity-comment :is(.uhub-reply-btn, .uhub-cmt-copy) { transition: opacity 0.12s ease }
 /* Editor "velado" durante conversoes internas (evita piscar) */
 #addcomment.uhub-editor-veil .wiki-edit-content, #addcomment.uhub-editor-veil .rte-container, #addcomment.uhub-editor-veil textarea#comment { opacity: 0 !important }
+/* Campo de comentario abrindo em segundo plano: altura final ja reservada (medida da ultima vez) e conteudo velado ate o editor ficar pronto */
+#addcomment.uhub-pinned-footer { min-height: min(var(--uhub-ac-ready-h, 0px), 60vh) !important; scrollbar-gutter: stable }
+#addcomment.uhub-ac-pre > :not(#uhub-ac-stub):not(#uhub-ac-shell) { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important }
+/* Ate o editor ficar pronto (uhub-ac-live) so aparece a moldura #uhub-ac-stub, no tamanho final do campo: sem botao "Comentar" nem espaco em branco. A moldura ja aceita texto, que entra no editor quando ele fica pronto */
+#addcomment.uhub-pinned-footer:not(.uhub-ac-live) { min-height: min(var(--uhub-ac-ready-h, 160px), 60vh) !important }
+/* transparencia total: o editor do Jira nao consegue reexibir partes internas (visibility deixava vazar a barra de ferramentas) */
+#addcomment.uhub-pinned-footer:not(.uhub-ac-live) > :not(#uhub-ac-stub):not(#uhub-ac-shell) { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important }
+#addcomment.uhub-pinned-footer > #uhub-ac-stub { position: absolute; top: 10px; right: 14px; bottom: 10px; left: 14px; width: auto; height: auto; box-sizing: border-box; margin: 0; padding: 8px 10px; resize: none; border: 1px solid var(--uhub-border); border-radius: 3px; background: #ffffff; font: inherit; font-size: 14px; line-height: 1.43; color: #172b4d; visibility: visible !important; z-index: 2 }
+#addcomment.uhub-pinned-footer > #uhub-ac-stub:focus { outline: none; border-color: #4c9aff; box-shadow: 0 0 0 1px #4c9aff }
+#addcomment.uhub-pinned-footer > #uhub-ac-stub::placeholder { color: var(--uhub-text-muted) }
+#addcomment.uhub-ac-live > #uhub-ac-stub { display: none !important }
+
+/* Esqueleto do editor feito so com elementos do script (nenhuma classe do Jira), nas medidas guardadas do editor real */
+#addcomment > #uhub-ac-shell { position: absolute; inset: 0; pointer-events: none; z-index: 1 }
+#uhub-ac-shell .uhub-sk { position: absolute; box-sizing: border-box; border-radius: 3px; margin: 0 }
+#uhub-ac-shell .uhub-sk-bar, #uhub-ac-shell .uhub-sk-tabs { background: #f4f5f7 }
+#uhub-ac-shell .uhub-sk-tool { background: #e4e6ea; transform: scale(0.55) }
+#uhub-ac-shell .uhub-sk-area { background: #ffffff; border: 1px solid var(--uhub-border) }
+#uhub-ac-shell .uhub-sk-btn { display: flex; align-items: center; justify-content: center; font: inherit; font-size: 14px; color: #42526e }
+#uhub-ac-shell .uhub-sk-primary { background: #0052cc; color: #ffffff }
+#uhub-ac-shell .uhub-sk-foto { border-radius: 50%; object-fit: cover; background: #dfe1e6 }
+/* troca suave: o esqueleto esmaece enquanto o editor real surge no mesmo lugar */
+#addcomment.uhub-ac-live > #uhub-ac-shell { animation: uhub-ac-out 0.16s ease-out forwards }
+@keyframes uhub-ac-out { to { opacity: 0; visibility: hidden } }
+#addcomment.uhub-ac-live > :not(#uhub-ac-shell):not(#uhub-ac-stub) { animation: uhub-ac-in 0.16s ease-out }
+@keyframes uhub-ac-in { from { opacity: 0 } }
+/* Rotulo "Comentario" do campo de novo comentario: removido junto com o espaco */
+#addcomment form#issue-comment-add .field-group.aui-field-wikiedit > label { display: none !important }
+/* Barras do editor so com o campo aberto (clique). Ficam montadas e prontas, so ocultas: aparecem na hora */
+#addcomment.uhub-ac-live:not(.uhub-ac-open) :is(.wiki-edit-toolbar, .save-options.wiki-button-bar, .editor-toggle-tabs) { display: none !important }
+/* aberto: passa por cima da lista (que nao se mexe), com sombra para separar */
+#addcomment.uhub-pinned-footer.uhub-ac-open { box-shadow: 0 10px 18px -10px rgba(9, 30, 66, 0.35) !important }
+/* Barra de status do editor (rodape do TinyMCE): removida em todos os editores */
+html.uhub-wide .tox .tox-statusbar { display: none !important }
+/* Campo fechado: altura FIXA (nada montado por baixo consegue mudar o tamanho na tela) e area de escrita de 40 px, ja durante a montagem escondida */
+/* overflow: clip corta sem permitir rolagem: o foco que o Jira da ao editor oculto rolava o campo 42 px por dentro e a foto ficava fora do lugar */
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open) { height: var(--uhub-ac-closed-h, 68px) !important; min-height: 0 !important; overflow: clip !important }
+/* Clique durante o carregamento: o campo ja abre no tamanho medido do editor aberto, com o esqueleto das barras; o editor real assume o lugar sem mudar a altura */
+#addcomment.uhub-pinned-footer.uhub-ac-open:not(.uhub-ac-live) { height: var(--uhub-ac-open-h, auto) !important; min-height: 0 !important; overflow: clip !important }
+#addcomment.uhub-pinned-footer > #uhub-ac-stub { min-height: 0 !important; max-height: none !important }
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open) :is(.tox.tox-tinymce, rich-editor) { height: 40px !important; min-height: 0 !important; max-height: 40px !important }
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open) .tox .tox-edit-area__iframe { height: 40px !important }
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open) textarea#comment { height: 40px !important; min-height: 0 !important; max-height: 40px !important }
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open) :is(.wiki-edit-content, .rte-container) { height: auto !important; min-height: 0 !important }
+/* caixa do carregamento sem medidas guardadas: mesma posicao e tamanho do editor fechado */
+#addcomment.uhub-pinned-footer > #uhub-ac-stub:not(.uhub-ac-stub-shell) { top: 18px; bottom: auto; left: 65px; right: 31px; height: 40px }
+#addcomment.uhub-pinned-footer:not(.uhub-ac-live) { cursor: text }
+#addcomment.uhub-pinned-footer > #uhub-ac-stub.uhub-ac-stub-shell { border: 0 !important; background: transparent !important; box-shadow: none !important; border-radius: 0 }
+
+/* Janela de editar comentario: invisivel do clique em Editar ate o editor ficar pronto e parado (o fundo escuro do Jira aparece na hora). Transparencia total em vez de visibility, que o Jira conseguia reexibir. Seguranca no JS: aparece sozinha em ate 7 s */
+html.uhub-wide.uhub-ec-opening section#edit-comment { opacity: 0 !important; pointer-events: none !important }
+/* Janela de editar comentario do tamanho do conteudo: centralizada, cresce ate a altura da tela (menos 40 px) e so o miolo rola dali em diante; titulo e botoes sempre visiveis. Vale ja enquanto esta velada, entao nasce no tamanho final */
+html.uhub-wide section#edit-comment.aui-dialog2 { position: fixed !important; inset: 0 !important; margin: auto !important; max-width: calc(100vw - 32px) !important; height: fit-content !important; min-height: 0 !important; max-height: calc(100vh - 40px) !important; display: flex !important; flex-direction: column !important; box-sizing: border-box !important }
+html.uhub-wide section#edit-comment.aui-dialog2 > :is(.aui-dialog2-header, .aui-dialog2-footer) { flex: 0 0 auto !important }
+html.uhub-wide section#edit-comment.aui-dialog2 > .aui-dialog2-content { flex: 0 1 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; overscroll-behavior: contain }
+/* O Jira fixa 470 px no formulario (o conteudo soma ~333): volta ao tamanho do conteudo; a mascara de arrastar anexo acompanha a caixa em vez de esticar a rolagem */
+html.uhub-wide section#edit-comment :is(.jira-dialog-content, form.aui, .form-body) { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important }
+html.uhub-wide section#edit-comment .attach-files-drop-zone__dragover-mask { top: 0 !important; bottom: 0 !important; height: auto !important }
 
 /* Anexos: largura total (abaixo do conteudo E dos metadados) */
 html.uhub-wide .aui-group.issue-body::before, html.uhub-wide .aui-group.issue-body::after { display: none !important; content: none !important }
@@ -988,7 +1059,7 @@ html.uhub-wide.uhub-cstack #uhub-review-meta { order: -1 }
 #uhub-review-meta .rm-item[hidden] { display: none }
 #uhub-review-meta .rm-val > .editable-field:not(.active) { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap }
 /* Edicao inline na faixa: cada campo tem um "espaco" reservado ja no estado fechado (largura minima abaixo) e, ao abrir, o item mantem EXATAMENTE a medida do valor fechado (--rm-w/--rm-h, medidas por ResizeObserver). O campo aberto preenche esse espaco; os botoes salvar/cancelar ficam no lugar nativo do Jira (abaixo, a direita). Nada se move e nada some. */
-#uhub-review-meta .rm-val { position: relative }
+#uhub-review-meta .rm-val { position: relative; min-height: 24px }
 #uhub-review-meta .rm-priority .rm-val { min-width: 200px }
 #uhub-review-meta .rm-assignee .rm-val, #uhub-review-meta .rm-reporter .rm-val { min-width: 200px }
 #uhub-review-meta .rm-val:has(> .active) { flex-wrap: nowrap; width: var(--rm-w, auto); min-height: var(--rm-h, 0); z-index: 50 }
@@ -1002,6 +1073,32 @@ html.uhub-wide.uhub-cstack #uhub-review-meta { order: -1 }
 #uhub-review-meta .rm-val img { flex: 0 0 auto; vertical-align: middle }
 #uhub-review-meta .user-hover { display: inline-flex; align-items: center; gap: 6px; min-width: 0 }
 #uhub-review-meta .aui-avatar { flex: 0 0 auto }
+/* Altura travada: cada valor da faixa mede sempre 24px (conteudo centralizado). Avatar/icone carregando, campo trocado pela atualizacao automatica ou selo de prazo nao mudam mais a altura das linhas (antes a faixa variava 1-2px uns 7s depois de abrir) */
+#uhub-review-meta .rm-val:not(:has(> .active)) { height: 24px; min-height: 24px; flex-wrap: nowrap; align-items: center; overflow: visible }
+#uhub-review-meta .rm-val:not(:has(> .active)) > * { max-height: 24px }
+#uhub-review-meta .aui-avatar, #uhub-review-meta .aui-avatar .aui-avatar-inner { width: 24px !important; height: 24px !important; line-height: 0 }
+#uhub-review-meta .aui-avatar img { width: 100% !important; height: 100% !important }
+#uhub-review-meta .rm-priority .rm-val img { width: 16px !important; height: 16px !important }
+#uhub-review-meta .rm-label { line-height: 16px }
+/* Descricao: o Jira prepara a edicao segundos depois de abrir e aplica margem e espacamento no bloco (ele andava 5px). Zerados desde o inicio; o destaque do hover e desenhado por fora (box-shadow), sem empurrar nada */
+html.uhub-wide #descriptionmodule #description-val { margin: 0 !important; padding: 0 !important; border-radius: 3px }
+html.uhub-wide #descriptionmodule #description-val.inactive:hover { background-color: rgba(9, 30, 66, 0.06) !important; box-shadow: 0 0 0 5px rgba(9, 30, 66, 0.06) }
+/* Topbar: avatar e imagens ja reservam 24x24 (comecavam 17x28 e cresciam quando carregavam) */
+#header .aui-header-secondary .aui-nav > li > a :is(img, .aui-avatar, .aui-avatar-inner) { width: 24px !important; height: 24px !important; min-width: 24px }
+/* Barra lateral recolhida: o Jira insere o rodape (botao de expandir) segundos depois; quem expande e o #uhub-nav-toggle */
+html.uhub-wide.uhub-nav-collapsed .aui-sidebar .aui-sidebar-footer { display: none !important }
+/* Ajustes > Estado das notificacoes: o bloco de acoes vazio aparecia por um instante e empurrava as secoes */
+#uhub-notify-status-box .np-actions:not(:has(*)) { display: none !important }
+/* Coluna de comentarios: espaco acima do #activitymodule medido quando a toolbar fica pronta e mantido (o Jira o alterava ~7s depois e a coluna descia 11px) */
+html.uhub-wide:not(.uhub-cstack) #uhub-sidebar-scroll[data-uhub-pin] { padding-top: var(--uhub-scr-pt) !important }
+html.uhub-wide:not(.uhub-cstack) #uhub-sidebar-scroll[data-uhub-pin] > #activitymodule { margin-top: var(--uhub-act-mt) !important }
+/* O Jira prepara a edicao inline segundos depois de abrir: poe a classe inactive (com espacamento e margens proprios) e o lapis, e o nome andava para o lado. Aqui o campo tem o mesmo tamanho antes e depois: espacamento proprio zerado, espaco do lapis reservado desde o primeiro quadro, lapis por cima so no hover */
+#uhub-review-meta .rm-val > .editable-field:not(.active) { position: relative; box-sizing: border-box; margin: 0 !important; padding: 0 20px 0 0 !important; border: 0 !important; min-height: 24px; background-clip: padding-box }
+#uhub-review-meta .rm-val > .editable-field:not(.active) > .overlay-icon { position: absolute !important; top: 50%; right: 0; left: auto !important; margin: -8px 0 0 !important; float: none !important; transition: opacity 0.12s ease }
+#uhub-review-meta .rm-val > .editable-field:not(.active):not(:hover):not(:focus-within) > .overlay-icon { opacity: 0 }
+#uhub-review-meta .rm-val > .editable-field:not(.active):hover { background-color: rgba(9, 30, 66, 0.06); border-radius: 3px }
+/* Avatar sempre 24px, carregado ou nao (o nome nao pula quando a imagem chega) */
+#uhub-review-meta .user-hover > img, #uhub-review-meta .user-hover .aui-avatar { flex: 0 0 24px !important; width: 24px !important; height: 24px !important }
 #uhub-meta-info-btn { appearance: none; border: 1px solid transparent; background: transparent; color: var(--uhub-text-muted); width: 26px; height: 26px; padding: 0; margin: -13px 0 0; position: absolute; top: 50%; right: 14px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; transition: background 0.1s ease, color 0.1s ease }
 #uhub-meta-info-btn:hover { background: rgba(9, 30, 66, 0.08); color: #172b4d }
 #uhub-meta-info-btn.uhub-active { background: #deebff; color: #044099; border-color: rgba(4, 64, 153, 0.25) }
@@ -1026,7 +1123,7 @@ html.uhub-wide.uhub-narrow header#stalker { margin-right: calc(var(--uhub-col-ga
 html.uhub-wide.uhub-narrow .aui-group.issue-body > #attachmentmodule { margin-right: 0 !important }
 /* Telas estreitas (gaveta ou empilhar): a toolbar da direita (Email/Exportar) quebra linha em vez de vazar pela esquerda. */
 html.uhub-wide.uhub-narrow header#stalker.issue-header, html.uhub-wide.uhub-cstack header#stalker.issue-header { padding-right: 0 !important }
-html.uhub-wide header#stalker .aui-toolbar2-inner { display: flex !important; flex-wrap: wrap; align-items: center; gap: 0 10px }
+html.uhub-wide header#stalker .aui-toolbar2-inner { display: flex !important; flex-wrap: wrap; align-items: center; gap: var(--uhub-tb-gap, 8px) }
 /* Lembrete de status: halo azul suave pulsando (~10 s); estatico se o sistema pede menos movimento */
 #opsbar-opsbar-transitions.uhub-status-nudge > .aui-button { animation: uhub-nudge 1.6s ease-in-out 6 }
 @keyframes uhub-nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(0, 82, 204, 0) } 50% { box-shadow: 0 0 0 4px rgba(0, 82, 204, 0.24) } }
@@ -1035,11 +1132,84 @@ html.uhub-wide header#stalker .aui-toolbar2-inner::before, html.uhub-wide header
 html.uhub-wide header#stalker .aui-toolbar2-primary, html.uhub-wide header#stalker .aui-toolbar2-secondary { display: contents !important }
 html.uhub-wide header#stalker .aui-toolbar2-primary > li, html.uhub-wide header#stalker .aui-toolbar2-secondary > * { float: none !important; margin: 0 !important }
 html.uhub-wide header#stalker .aui-toolbar2-primary > li:not(:has(*)) { display: none !important }
-html.uhub-wide header#stalker #uhub-notify-status_container { order: 99 }
+/* Toolbar da issue (command-bar): li e grupos .aui-buttons viram display:contents, entao cada botao e item direto da linha e o espaco entre TODOS e so o gap de 2px (sem margens do AUI). Os botoes nativos ficam com o visual original do Jira (o Editar e a referencia). Ordem: esquerda = Status, Atribuir, Editar, Admin, outros, Mais; o ::after empurra para a direita Compartilhar, Acompanhar, Lembrar e Silenciar. */
+html.uhub-wide { --uhub-tb-gap: 4px }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 { width: 100%; box-sizing: border-box; padding-left: 0 !important; padding-right: 0 !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner { width: 100%; box-sizing: border-box; margin: 0 !important; padding: 0 !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner { display: flex !important; flex-wrap: wrap; align-items: center !important; justify-content: flex-start !important; gap: var(--uhub-tb-gap) !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 :is(.aui-toolbar2-primary, .aui-toolbar2-secondary) > :not([hidden]):not(#opsbar-comment-issue_container), html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-buttons:not([hidden]):not(#opsbar-comment-issue_container) { display: contents !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-button { margin: 0 !important; border-radius: 3px !important; vertical-align: middle; order: 6 }
+html.uhub-wide header#stalker #opsbar-transitions_more { order: 1; margin-left: 0 !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner::before { content: none !important; display: none !important }
+html.uhub-wide header#stalker #assign-issue { order: 2 }
+html.uhub-wide header#stalker #edit-issue { order: 3 }
+html.uhub-wide header#stalker #opsbar-opsbar-admin .aui-button { order: 4 }
+html.uhub-wide header#stalker #opsbar-operations_more { order: 7 }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner::after { content: none !important; display: none !important }
+html.uhub-wide header#stalker #uhub-watch-btn { margin-left: auto !important }
+html.uhub-wide header#stalker #uhub-tools-btn { order: 8 }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-secondary .aui-button { order: 9 }
+html.uhub-wide header#stalker #uhub-watch-btn { order: 30 }
+html.uhub-wide header#stalker #uhub-remind-btn { order: 31 }
+html.uhub-wide header#stalker #uhub-mute-btn { order: 32 }
+#uhub-tools_container[hidden] { display: none !important }
+/* Toolbar em 2 linhas (uhub-tb-split, decidido em alignCommandBar): se os botoes nao cabem juntos, Acompanhar/Lembrar/Silenciar descem inteiros para a linha de baixo, alinhados a esquerda; o ::after vira a quebra de linha entre os grupos */
+html.uhub-wide.uhub-tb-split header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner::after { content: "" !important; display: block !important; flex: 0 0 100% !important; order: 29 !important; width: 0; height: 0; margin: 0; padding: 0 }
+html.uhub-wide.uhub-tb-split header#stalker #uhub-watch-btn { margin-left: 0 !important }
+/* Rotulos dos botoes nunca quebram */
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-button { white-space: nowrap }
+/* Editar so com o texto, como o Atribuir */
+html.uhub-wide header#stalker #edit-issue > :is(.icon, .aui-icon) { display: none !important }
+/* Seta do Lembrar: copia exata da seta nativa do "Mais" (remindArrowSync). Mais e Status ficam 100% nativos */
+/* Acompanhar/Lembrar: os dois textos ocupam a mesma celula e so o atual aparece; o botao ja nasce com a largura do texto mais longo e nao cresce quando o estado chega (a toolbar nao vira 2 linhas depois e nada abaixo desce) */
+html.uhub-wide header#stalker .ops-menus .tb-label { display: inline-grid !important; justify-items: start }
+html.uhub-wide header#stalker .ops-menus .tb-label > span { display: block !important; grid-area: 1 / 1 }
+html.uhub-wide header#stalker .ops-menus .tb-label > span:not(.tb-show) { visibility: hidden }
+/* Lembrar: o estado e lido na hora (armazenamento local), ja nasce certo; sem reserva para "Lembrete", o botao tem so a largura do texto visivel e o espaco ate a seta fica igual ao do "Mais". A reserva continua no Acompanhar, cujo estado chega do Jira depois */
+html.uhub-wide header#stalker #uhub-remind-btn .tb-label { display: inline !important }
+html.uhub-wide header#stalker #uhub-remind-btn .tb-label > span:not(.tb-show) { display: none !important }
+html.uhub-wide header#stalker #uhub-remind-btn .tb-label > span.tb-show { display: inline !important }
+/* Em 2 linhas, a quebra entre os grupos e uma linha propria de altura 0 (conta 2 espacos): metade do espaco em cada, total de 4px entre as linhas */
+html.uhub-wide.uhub-tb-split header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner { row-gap: calc(var(--uhub-tb-gap) / 2) !important }
+/* Estabilidade no carregamento: (1) Email/Compartilhar/Exportar nunca aparecem na toolbar (vao para o menu Compartilhar); (2) altura da linha reservada antes dos botoes do script entrarem; (3) a toolbar fica invisivel, com o espaco reservado, ate se alinhar a faixa; sem script, aparece sozinha em 2,5s */
+html.uhub-wide header#stalker .ops-menus [id="opsbar-jira.issue.tools"] { display: none !important }
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner { min-height: 30px }
+html.uhub-wide:not(.uhub-cb-ready) header#stalker :is(.ops-menus.aui-toolbar2, .aui-page-header) { visibility: hidden; animation: uhub-cb-show 0s linear 2.5s forwards }
+@keyframes uhub-cb-show { to { visibility: visible } }
+/* Menu Compartilhar: botoes nativos de opsbar-jira.issue.tools como itens de lista */
+#uhub-tools-pop { position: fixed; top: 0; left: 0; min-width: 200px; max-width: calc(100vw - 16px); padding: 4px; box-sizing: border-box; background: var(--uhub-bg, #fff); border: 1px solid var(--uhub-border); border-radius: 4px; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.25); z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 150)); display: none }
+#uhub-tools-pop.uhub-open { display: block }
+/* Dentro da command-bar, na mesma camada dos menus do Jira e logo abaixo deles (3000): submenus como Exportar abrem na frente */
+.command-bar > #uhub-tools-pop { z-index: 2999 }
+/* Popup nativo "Compartilhar este item": sempre na frente do menu Compartilhar (posicao calculada em placeSharePop); a seta do Jira e escondida porque aponta para a posicao antiga */
+html.uhub-wide #inline-dialog-share-entity-popup-viewissue { z-index: max(3001, calc(var(--uhub-z, 500) + 160)) !important }
+html.uhub-wide #inline-dialog-share-entity-popup-viewissue :is(.aui-inline-dialog-arrow, .arrow) { display: none !important }
+#uhub-tools-pop .uhub-tools-group, #uhub-tools-pop .uhub-tools-group :is(ul, div, .aui-buttons) { display: flex !important; flex-direction: column; align-items: stretch; gap: 2px; margin: 0 !important; padding: 0 !important; list-style: none; float: none !important; border: 0 }
+#uhub-tools-pop .uhub-tools-group li { display: block !important; float: none !important; margin: 0 !important; padding: 0 !important }
+#uhub-tools-pop .aui-button { display: flex !important; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; box-sizing: border-box; height: 32px; margin: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 3px; background: transparent !important; box-shadow: none !important; color: #172B4D !important; font-size: 14px; font-weight: 400; line-height: 20px; text-align: left; white-space: nowrap }
+#uhub-tools-pop .aui-button:hover, #uhub-tools-pop .aui-button:focus-visible { background: rgba(9, 30, 66, 0.08) !important }
 html.uhub-wide header#stalker .aui-page-header-main { min-width: 0; flex: 1 1 auto }
-html.uhub-wide header#stalker .aui-page-header-actions:not(:has(#issue-header-pager *)) { display: none !important }
-@media (max-width: 600px) { html.uhub-wide header#stalker #summary-val :is(h1, h2) { font-size: 20px; line-height: 1.25 } html.uhub-wide header#stalker .aui-page-header-image .aui-avatar, html.uhub-wide header#stalker .aui-page-header-image .aui-avatar-inner, html.uhub-wide header#stalker .aui-page-header-image img { width: 32px !important; height: 32px !important } html.uhub-wide header#stalker .aui-page-header-image { width: 32px } html.uhub-wide header#stalker .aui-page-header-main { padding-left: 8px } }
-@media (max-width: 480px) { html.uhub-wide header#stalker .aui-page-header-image { display: none } html.uhub-wide header#stalker .aui-page-header-main { padding-left: 0 } }
+/* Paginador ("1 de 20 ‹ ›"): o Jira preenche segundos depois. Fica no canto do cabecalho, por cima, e o titulo ja reserva o espaco desde o primeiro quadro: o titulo nao re-quebra e nada abaixo desce. */
+/* O AUI monta o miolo do cabecalho como tabela (display: table), que encolhe ate o tamanho do conteudo: mesmo com o cabecalho na largura da faixa, o titulo ficava espremido e quebrava sem necessidade. Em linha flexivel com 100%: avatar no tamanho dele e o titulo ocupa o resto, ate a borda direita da faixa */
+html.uhub-wide header#stalker .aui-page-header-inner { position: relative; display: flex !important; align-items: center; width: 100% !important; box-sizing: border-box; table-layout: auto }
+html.uhub-wide header#stalker .aui-page-header-image { display: block !important; flex: 0 0 auto }
+/* O AUI poe 20px de espacamento interno em cada lado do cabecalho: a caixa tinha a largura da faixa, mas o conteudo ficava 40px mais estreito. Sem esse espacamento, avatar e titulo vao de borda a borda da faixa, como os botoes da toolbar */
+html.uhub-wide header#stalker .aui-page-header { padding-left: 0 !important; padding-right: 0 !important }
+html.uhub-wide header#stalker .aui-page-header-inner { margin-left: 0 !important; margin-right: 0 !important }
+/* Icone do projeto pequeno (20px) na linha da trilha, a esquerda; o titulo ganha a linha de baixo inteira. O bloco do titulo vira display: contents: trilha, titulo e copiar passam a ser itens diretos da linha flexivel do cabecalho */
+html.uhub-wide header#stalker .aui-page-header-main { display: contents !important }
+html.uhub-wide header#stalker .aui-page-header-inner { flex-wrap: wrap; align-items: center; column-gap: 0; row-gap: 0 }
+html.uhub-wide header#stalker .aui-page-header-image { width: 20px !important; height: 20px; margin: 0 8px 0 0 !important; padding: 0 !important; line-height: 0 }
+html.uhub-wide header#stalker .aui-page-header-image :is(.aui-avatar, .aui-avatar-inner, img) { width: 20px !important; height: 20px !important; border-radius: 3px }
+/* A trilha ocupa o resto da primeira linha (100% menos icone + espaco): o titulo sempre comeca na linha de baixo */
+html.uhub-wide header#stalker .aui-page-header-main > nav { flex: 1 0 calc(100% - 28px) !important; min-width: 0 }
+html.uhub-wide header#stalker .aui-page-header-actions { display: block !important; position: absolute !important; top: 0; right: 0; width: auto !important; max-width: 140px; margin: 0 !important; padding: 0 !important; white-space: nowrap }
+html.uhub-wide header#stalker .aui-page-header-actions:not(:has(#issue-header-pager *)) { visibility: hidden; pointer-events: none }
+/* O espaco do paginador fica reservado so na linha da trilha (curta), e nao no titulo: o titulo usa a largura toda e so quebra quando realmente nao cabe. A altura minima da trilha acomoda o paginador desde o primeiro quadro (nada desce quando ele aparece) */
+html.uhub-wide header#stalker:has(#issue-header-pager) .aui-page-header-main > :is(nav, ol) { padding-right: 148px !important; box-sizing: border-box; min-height: 30px }
+html.uhub-wide header#stalker:not(:has(#issue-header-pager)) .aui-page-header-actions { display: none !important }
+@media (max-width: 600px) { html.uhub-wide header#stalker #summary-val { --uhub-sum-fs: 20px; --uhub-sum-lh: 25px } }
+@media (max-width: 480px) { html.uhub-wide header#stalker .aui-page-header-image { display: none !important } html.uhub-wide header#stalker .aui-page-header-main > nav { flex-basis: 100% !important } }
 /* Telas estreitas: empilhar Uma coluna so: conteudo, metadados, anexos e, por ultimo, os comentarios (titulo, campo de comentario e lista) como secao normal. */
 html.uhub-wide.uhub-cstack header#stalker, html.uhub-wide.uhub-cstack .issue-body-content { margin-right: calc(var(--uhub-col-gap) + var(--uhub-body-fix, 0px)) !important }
 html.uhub-wide.uhub-cstack header#stalker { margin-right: calc(var(--uhub-col-gap) + var(--uhub-stalker-fix, 0px)) !important }
@@ -1125,36 +1295,96 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
 #uhub-waiting[data-level="late"] { background: #de350b; color: #ffffff }
 /* Comentario ainda nao lido: faixa vermelha a esquerda ate ser visto */
 #uhub-sidebar-scroll .uhub-unread { box-shadow: inset 3px 0 0 #de350b; border-radius: 4px }
-/* Indicador de notificacoes na .aui-toolbar2-primary Botao AUI nativo, so icone (sino + ponto de status): ocupa ~32px e nao altera a largura de nenhum outro botao da toolbar. */
-#uhub-notify-status_container { margin-left: 0 }
-#uhub-notify-status.aui-button { position: relative; display: inline-flex !important; align-items: center; justify-content: center; padding-left: 8px !important; padding-right: 8px !important }
-#uhub-notify-status svg { display: block }
-#uhub-notify-status[data-on="1"] { color: #36b37e !important }
-#uhub-notify-status[data-on="0"] { color: #6b778c !important }
-#uhub-notify-pop { position: fixed; top: var(--uhub-np-top, 120px); left: var(--uhub-np-left, 16px); width: 320px; max-width: calc(100vw - 16px); background: var(--uhub-bg); border: 1px solid var(--uhub-border); border-radius: 4px; box-shadow: 0 8px 24px rgba(9,30,66,.25); z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 150)); display: none; font-size: 12px; color: #172b4d; line-height: 1.45 }
+/* Botoes da toolbar (acompanhar e lembrete): icone + texto no estilo do botao Editar. O texto reserva a largura do maior rotulo (os dois rotulos ficam empilhados e so um aparece), entao o botao nunca muda de tamanho. Desligado: fundo #F3F4F5. Ligado: acompanhar verde #35B47E, lembrete dourado #C98600, texto e icone brancos. O de acompanhar nasce invisivel (reserva o espaco) ate saber o estado. */
+#uhub-notify-status_container { display: inline-flex; align-items: center; gap: 2px !important; margin: 0 !important }
+/* O AUI poe 10px entre .aui-button vizinhos; aqui o espaco e so o gap de 2px */
+#uhub-notify-status_container > .aui-button, #uhub-tools_container > .aui-button { margin: 0 !important }
+/* Acompanhar, Lembrar, Silenciar e Compartilhar: mesmo .aui-button e mesma marcacao do Editar (icone 16px + espaco + .trigger-label), entao herdam do Jira altura, texto, fundo e distancia icone-texto. Aqui so as cores de estado. */
+#uhub-watch-btn.aui-button, #uhub-remind-btn.aui-button, #uhub-mute-btn.aui-button, #uhub-tools-btn.aui-button { text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease }
+.uhub-tb-ic { text-indent: 0 !important; overflow: visible !important; color: inherit }
+.uhub-tb-ic::before { content: none !important }
+.uhub-tb-ic svg { display: block; width: 16px; height: 16px }
+#uhub-watch-btn .tb-label, #uhub-remind-btn .tb-label { display: inline-grid; white-space: nowrap }
+#uhub-watch-btn .tb-label > span, #uhub-remind-btn .tb-label > span { grid-area: 1 / 1; text-align: left }
+#uhub-watch-btn .tb-label > span:not(.tb-show), #uhub-remind-btn .tb-label > span:not(.tb-show) { visibility: hidden }
+#uhub-watch-btn[data-on=""] { visibility: hidden }
+#uhub-mute-btn[data-on="1"] { background: #DE350B; color: #FFFFFF }
+#uhub-mute-btn[data-on="1"]:hover { background: #BF2600; color: #FFFFFF }
+#uhub-watch-btn[data-on="1"] { background: #35B47E; color: #FFFFFF }
+#uhub-watch-btn[data-on="1"]:hover { background: #2C9A6B; color: #FFFFFF }
+#uhub-remind-btn[data-on="1"] { background: #C98600; color: #FFFFFF }
+#uhub-remind-btn[data-on="1"]:hover { background: #A66E00; color: #FFFFFF }
+#uhub-watch-btn:focus-visible, #uhub-remind-btn:focus-visible, #uhub-mute-btn:focus-visible, #uhub-tools-btn:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
+#uhub-notify-pop .np-field-label { margin: 12px 0 6px; color: var(--uhub-text-muted); font-weight: 600 }
+#uhub-notify-pop .np-snooze-row + .np-snooze-row { margin-top: 8px }
+#uhub-notify-pop .np-snooze-row.np-custom { flex-wrap: nowrap }
+#uhub-notify-pop .np-snooze-row.np-custom input { flex: 1 1 auto; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--uhub-border); border-radius: 4px; background: #ffffff; color: #172b4d; font: inherit }
+#uhub-notify-pop .np-snooze-row.np-custom button { flex: 0 0 auto; height: 30px; background: var(--uhub-accent); color: #ffffff; font-weight: 600 }
+#uhub-notify-pop .np-snooze-row.np-custom button:hover { background: var(--uhub-accent-hover); color: #ffffff }
+/* Calendario do Lembrar: janela flutuante sobre o menu, como o calendario do "Ficar pronto". Visual vem do CSS do calendario do Jira. */
+#uhub-snooze-cal { position: fixed; top: 0; left: 0; z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 160)); border-radius: 3px; box-shadow: 0 4px 8px -2px rgba(9, 30, 66, 0.25), 0 0 1px rgba(9, 30, 66, 0.31) }
+#uhub-snooze-cal .calendar.uhub-cal { position: static !important; display: block !important; inset: auto !important; width: 240px; max-width: calc(100vw - 16px); margin: 0; box-sizing: border-box; z-index: auto !important }
+#uhub-snooze-cal .uhub-cal .title { cursor: default }
+#uhub-snooze-cal .uhub-cal td.day.uhub-past { opacity: 0.4; cursor: not-allowed }
+#uhub-snooze-cal .uhub-cal td.day.uhub-past:hover { background: transparent }
+#uhub-snooze-cal .uhub-cal .uhub-cal-time { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 6px 0 0; font-size: 12px; line-height: 24px }
+#uhub-snooze-cal .uhub-cal .uhub-cal-time label { margin-right: 4px; color: #6B778C; font-weight: 600 }
+#uhub-snooze-cal .uhub-cal .uhub-cal-time select { height: 24px; box-sizing: border-box; padding: 0 4px; border: 1px solid #DFE1E6; border-radius: 3px; background: #ffffff; color: #172b4d; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer }
+#uhub-snooze-cal .uhub-cal .uhub-cal-time select:focus-visible, #uhub-snooze-cal .uhub-cal td.day:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
+#uhub-snooze-cal .uhub-cal .actions-row .confirm:disabled { opacity: 0.5; cursor: not-allowed }
+/* Reserva: so entra se o CSS do calendario do Jira nao estiver carregado na pagina */
+#uhub-snooze-cal .uhub-cal.uhub-cal-fallback { background: #ffffff; border-radius: 3px; padding: 8px; color: #172b4d }
+#uhub-snooze-cal .uhub-cal-fallback .title { margin: 0 0 6px; font-size: 14px; font-weight: 600; text-align: center }
+#uhub-snooze-cal .uhub-cal-fallback .nav-row { display: flex; justify-content: space-between; gap: 2px; margin-bottom: 6px }
+#uhub-snooze-cal .uhub-cal-fallback :is(.nav-row, .actions-row) button { appearance: none; border: 0; background: #f4f5f7; color: #172b4d; border-radius: 3px; height: 24px; padding: 0 8px; font: inherit; cursor: pointer }
+#uhub-snooze-cal .uhub-cal-fallback table { width: 100%; border-collapse: collapse }
+#uhub-snooze-cal .uhub-cal-fallback :is(th, td) { height: 24px; text-align: center; font-weight: 400 }
+#uhub-snooze-cal .uhub-cal-fallback .wn, #uhub-snooze-cal .uhub-cal-fallback .weekend { color: #6b778c }
+#uhub-snooze-cal .uhub-cal-fallback td.day { cursor: pointer; border-radius: 3px }
+#uhub-snooze-cal .uhub-cal-fallback td.day:hover { background: #ebecf0 }
+#uhub-snooze-cal .uhub-cal-fallback td.today { font-weight: 700; color: #0052cc }
+#uhub-snooze-cal .uhub-cal-fallback td.selected { background: #0052cc; color: #ffffff }
+#uhub-snooze-cal .uhub-cal-fallback .ttip { margin-top: 6px; text-align: center; color: #6b778c }
+#uhub-snooze-cal .uhub-cal-fallback .actions-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px }
+#uhub-snooze-cal .uhub-cal-fallback .actions-row .confirm { background: #0052cc; color: #ffffff }
+#uhub-notify-pop { position: fixed; top: var(--uhub-np-top, 120px); left: var(--uhub-np-left, 16px); width: 260px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 4px 0; background: #FFFFFF; border: 0; border-radius: 3px; box-shadow: 0 4px 8px -2px rgba(9, 30, 66, 0.25), 0 0 1px rgba(9, 30, 66, 0.31); z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 150)); display: none; font-size: 14px; color: #172B4D; line-height: 20px }
+/* Menu Lembrar no padrao dos menus do Jira (dropdown2): titulo de secao, itens, divisoria */
+#uhub-notify-pop .np2-heading { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; line-height: 16px; color: #6B778C; text-transform: uppercase }
+#uhub-notify-pop .np2-item { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; box-sizing: border-box; margin: 0; padding: 5px 12px; border: 0; border-radius: 0; background: transparent; color: #172B4D; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer }
+#uhub-notify-pop .np2-item:hover, #uhub-notify-pop .np2-item[aria-expanded="true"] { background: #EBECF0 }
+#uhub-notify-pop .np2-item:focus-visible { outline: none; background: #EBECF0; box-shadow: inset 0 0 0 2px #4C9AFF }
+#uhub-notify-pop .np2-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#uhub-notify-pop .np2-when { flex: 0 0 auto; display: inline-flex; align-items: center; color: #6B778C; font-size: 12px; font-variant-numeric: tabular-nums }
+#uhub-notify-pop .np2-when svg { display: block }
+#uhub-notify-pop .np2-sep { height: 0; margin: 4px 0; border-top: 1px solid #EBECF0 }
+#uhub-notify-pop .np2-current { display: flex; align-items: center; gap: 8px; margin: 2px 8px 4px; padding: 6px 8px; border-radius: 3px; background: #FFFAE6 }
+#uhub-notify-pop .np2-current-ic { display: inline-flex; color: #C98600 }
+#uhub-notify-pop .np2-current-ic svg { display: block }
+#uhub-notify-pop .np2-current-txt { flex: 1 1 auto; min-width: 0; font-weight: 600; font-variant-numeric: tabular-nums }
+#uhub-notify-pop .np2-link { appearance: none; flex: 0 0 auto; margin: 0; padding: 0; border: 0; background: none; color: #0052CC; font: inherit; font-size: 14px; cursor: pointer }
+#uhub-notify-pop .np2-link:hover { color: #0065FF; text-decoration: underline }
+#uhub-notify-pop .np2-link:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 1px; border-radius: 2px }
 #uhub-notify-pop.uhub-open { display: block }
 #uhub-notify-pop .np-head { padding: 10px 14px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--uhub-border); background: var(--uhub-bg-subtle); border-radius: 4px 4px 0 0 }
 #uhub-notify-pop .np-body { padding: 12px 14px }
-#uhub-notify-pop .np-row { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px }
-#uhub-notify-pop .np-row b { flex: 0 0 96px; font-weight: 600; color: var(--uhub-text-muted) }
-#uhub-notify-pop .np-summary { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-bottom: 10px }
-#uhub-notify-pop .np-summary i { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; background: #97a0af }
-#uhub-notify-pop[data-state="ok"] .np-summary i { background: #36b37e }
-#uhub-notify-pop[data-state="untested"] .np-summary i { background: #ffab00 }
-#uhub-notify-pop[data-state="error"] .np-summary i { background: #de350b }
-#uhub-notify-pop .np-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px }
-#uhub-notify-pop .np-snooze { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--uhub-border) }
-#uhub-notify-pop .np-snooze > b { display: block; font-size: 12px; margin-bottom: 6px; color: #172b4d }
+#uhub-notify-status-box .np-row { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px }
+#uhub-notify-status-box .np-row b { flex: 0 0 96px; font-weight: 600; color: var(--uhub-text-muted) }
+#uhub-notify-status-box .np-summary { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-bottom: 10px }
+#uhub-notify-status-box .np-summary i { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; background: #97a0af }
+#uhub-notify-status-box[data-state="ok"] .np-summary i { background: #36b37e }
+#uhub-notify-status-box[data-state="untested"] .np-summary i { background: #ffab00 }
+#uhub-notify-status-box[data-state="error"] .np-summary i { background: #de350b }
+#uhub-notify-status-box .np-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
 #uhub-notify-pop .np-snooze-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
 #uhub-notify-pop .np-snooze-row button { appearance: none; border: 0; background: rgba(9, 30, 66, 0.06); color: #172b4d; border-radius: 3px; height: 26px; padding: 0 10px; font: inherit; font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums }
 #uhub-notify-pop .np-snooze-row button:hover { background: #deebff; color: #044099 }
 #uhub-notify-pop .np-snooze-on { font-size: 12px; color: #044099; font-weight: 600; margin-right: 4px }
-#uhub-notify-pop .np-actions button { appearance: none; border: 1px solid var(--uhub-border); background: var(--uhub-bg-subtle); border-radius: 4px; padding: 6px 10px; font-size: 12px; color: #172b4d; cursor: pointer }
-#uhub-notify-pop .np-actions button.np-primary { background: var(--uhub-accent); border-color: var(--uhub-accent); color: #fff }
-#uhub-notify-pop .np-actions button:hover { filter: brightness(0.96) }
-#uhub-notify-pop .np-ask { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--uhub-border) }
-#uhub-notify-pop .np-tips { margin: 8px 0 0; padding-left: 16px; color: #42526e }
-#uhub-notify-pop .np-tips li { margin-bottom: 4px }
+#uhub-notify-status-box .np-actions button { appearance: none; border: 1px solid var(--uhub-border); background: var(--uhub-bg-subtle); border-radius: 4px; min-height: 30px; padding: 0 12px; color: #172b4d; cursor: pointer }
+#uhub-notify-status-box .np-actions button.np-primary { background: var(--uhub-accent); border-color: var(--uhub-accent); color: #fff }
+#uhub-notify-status-box .np-actions button:hover { filter: brightness(0.96) }
+#uhub-notify-status-box .np-ask { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--uhub-border) }
+#uhub-notify-status-box .np-tips { margin: 8px 0 0; padding-left: 16px; color: #42526e }
+#uhub-notify-status-box .np-tips li { margin-bottom: 4px }
 /* Telas pequenas: aperta paddings; a estrategia de 3 colunas continua, nunca vira overlay, mas fica justa (o botao de recolher comentarios ajuda) */
 @media (max-width: 720px) { html.uhub-wide .aui-page-panel-inner { padding-left: 8px !important; padding-right: 8px !important } }
 `);
@@ -1291,17 +1521,17 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const avail = Wc - navW - 32;
     const collapsed = root.classList.contains('uhub-comments-collapsed');
     const fullW = collapsed || root.classList.contains('uhub-narrow') || root.classList.contains('uhub-cstack');
-    // metades iguais: conteudo (esquerda) e comentarios (direita) com a mesma largura
+    // comentarios: padrao e maximo = 45% da pagina; o conteudo (esquerda) usa o resto
     // (borda esquerda 16px + respiro entre colunas 24px + borda direita 24px = 64px)
-    const half = Math.floor((Wc - navW - 64) / 2);
+    const cap = Math.round(Wc * CHAT_MAX_RATIO);
     const mode = W >= DOCK_MIN_W ? 'dock' : 'float';
-    let chatW = Math.max(240, Math.min(Math.max(LAYOUT.chatMin, half), Wc - LAYOUT.gap * 2));
+    let chatW = Math.max(240, Math.min(cap, Wc - LAYOUT.gap * 2));
     const defW = chatW;
-    let content = fullW ? avail - LAYOUT.edge : half;
+    let content = fullW ? avail - LAYOUT.edge : Math.max(240, Wc - navW - 64 - chatW);
     try {
       const u = chatUserW();
       if (u && mode === 'dock') {
-        chatW = Math.round(Math.max(Math.min(Wc / 3, 640), Math.min(Wc * 0.6, Wc - LAYOUT.gap * 2, u)));
+        chatW = Math.round(Math.max(Math.min(Wc / 3, 640), Math.min(cap, Wc - LAYOUT.gap * 2, u)));
         if (!fullW) content = Math.max(240, Wc - navW - 64 - chatW);
       }
     } catch (e) { try { diag({ kind: 'chat-resize', msg: String((e && e.message) || e) }); } catch {} }
@@ -1311,6 +1541,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   // conteudo usam a largura toda) ou, se escolhido em Ajustes, uma secao normal abaixo dos anexos (Empilhar).
   // Ao voltar a uma tela larga, o painel volta ao estado de antes.
   const NARROW_W = 1000;
+  const CHAT_MAX_RATIO = 0.45;
   const narrow = { mode: '', autoCollapsed: false, autoExpanded: false };
   function narrowPref() {
     try { return prefs.narrowLayout === 'stack' ? 'stack' : 'drawer'; } catch (e) { return 'drawer'; }
@@ -1364,7 +1595,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const root = document.documentElement;
     const W = root.clientWidth || window.innerWidth;
     const Wc = Math.min(W, MAX_CONTENT_W);
-    return { min: Math.round(Math.min(Wc / 3, 640)), max: Math.round(Math.min(Wc * 0.6, Wc - LAYOUT.gap * 2)) };
+    return { min: Math.round(Math.min(Wc / 3, 640)), max: Math.round(Math.min(Wc * CHAT_MAX_RATIO, Wc - LAYOUT.gap * 2)) };
   }
   function syncChatField() {
     try {
@@ -1400,7 +1631,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     val.className = 'sp-val';
     lb.appendChild(t);
     lb.appendChild(val);
-    lb.appendChild(makeParamResetButton('chatWidth', 'metade da tela'));
+    lb.appendChild(makeParamResetButton('chatWidth', '45% da tela'));
     const inp = mk('input');
     inp.type = 'range';
     inp.step = 1;
@@ -1447,7 +1678,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
           const Wc = Math.min(W, MAX_CONTENT_W);
           const off = Math.max(0, Math.floor((W - Wc) / 2));
           const right = W - off - LAYOUT.gap;
-          const w = Math.round(Math.max(Math.min(Wc / 3, 640), Math.min(Wc * 0.6, right - ev.clientX)));
+          const w = Math.round(Math.max(Math.min(Wc / 3, 640), Math.min(Wc * CHAT_MAX_RATIO, right - ev.clientX)));
           if (w === chatUserW.v) return;
           drag.moved = true;
           chatUserW.v = w;
@@ -1649,6 +1880,13 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       })[narrowPref()],
       onChange: () => { applyColumnWidths(); positionNavToggle(); },
     }));
+    const sc = buildCheckboxRow('sendCheck', 'Conferir o comentário antes de enviar');
+    sc.input.addEventListener('change', () => savePref('sendCheck', sc.input.checked));
+    layoutSec.appendChild(sc.row);
+    const scHint = mk('div');
+    scHint.className = 'sp-hint';
+    scHint.textContent = 'Avisa antes de enviar se há anexo mencionado mas não citado, @ sem marcar ninguém ou comentário novo que você ainda não leu.';
+    layoutSec.appendChild(scHint);
     const resetBtn = mk('button');
     resetBtn.id = 'uhub-reset-all';
     resetBtn.type = 'button';
@@ -1667,6 +1905,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     panel.appendChild(header);
     panel.appendChild(body);
     document.body.appendChild(panel);
+    renderNotifyStatus();
   }
   function buildBetaSection() {
     const wrap = mk('div');
@@ -1820,7 +2059,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       btn.classList.toggle('uhub-active', shouldOpen);
       btn.setAttribute('aria-expanded', String(shouldOpen));
     }
-    if (shouldOpen) { updateSettingsWarning(); syncChatField(); }
+    if (shouldOpen) { updateSettingsWarning(); syncChatField(); renderNotifyStatus(); }
   }
   // ---------- Engrenagem de Ajustes na topbar do Jira ----------
   const ICON_SETTINGS_HEADER = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path></svg>';
@@ -1866,7 +2105,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
           pill.id = 'uhub-update-pill';
           pill.setAttribute('role', 'status');
           pill.textContent = `Versão ${cur} atualizada ✓`;
-          pill.style.cssText = 'flex:0 1 auto;min-width:0;align-self:center;box-sizing:border-box;margin:0 4px 0 8px;padding:0 12px;height:24px;line-height:24px;border-radius:999px;background:#ED7000;color:#ffffff;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0';
+          pill.style.cssText = 'flex:0 1 auto;min-width:0;align-self:center;box-sizing:border-box;margin:0 4px 0 8px;padding:0 12px;height:24px;line-height:24px;border-radius:999px;background:#7886BA;color:#ffffff;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0';
           sec.parentElement.insertBefore(pill, sec);
           try { refitHeader(true); } catch (e) { upLog(e); }
           const fin = pill.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out', fill: 'forwards' });
@@ -1960,6 +2199,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const toggleLi = makeHeaderLink('uhub-layout-toggle', 'uhub-layout-toggle-item',
         'Alternar layout otimizado', 'Layout Enhanced ativado (clique para voltar ao padrão do Jira)',
         ICON_LAYOUT_TOGGLE_ON, onLayoutToggleClick);
+      try { ul.appendChild(ncBuildBell()); } catch (e) { ncLog(e); }
       ul.appendChild(reviewLi);
       ul.appendChild(refreshLi);
       ul.appendChild(gearLi);
@@ -2002,8 +2242,13 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     }
     const pop = gid('uhub-notify-pop');
     if (pop && pop.classList.contains('uhub-open')
-        && !pop.contains(t) && !(t.closest && t.closest('#uhub-notify-status'))) {
+        && !pop.contains(t) && !(t.closest && t.closest('#uhub-remind-btn, #uhub-snooze-cal'))) {
       toggleNotifyPopover(false);
+    }
+    const tp = gid('uhub-tools-pop');
+    if (tp && tp.classList.contains('uhub-open') && !tp.contains(t)
+        && !(t.closest && t.closest('#uhub-tools-btn, .aui-dropdown2, .aui-inline-dialog, aui-inline-dialog, .jira-dialog, .aui-dialog2, .aui-blanket'))) {
+      toggleToolsPop(false);
     }
     const sb = gid('viewissuesidebar');
     if (metaPopoverOpen() && sb && !sb.contains(t) && !(t.closest && t.closest('#uhub-meta-info-btn'))) {
@@ -2014,9 +2259,11 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function onDocKeyDownForPanels(ev) {
     if (ev.key !== 'Escape') return;
+    if (snoozeCalOpen()) { closeSnoozeCal(true); return; }
     toggleSettingsPanel(false);
     toggleNotifyPopover(false);
     toggleMetaPopover(false);
+    toggleToolsPop(false);
   }
   // Refresh de comentarios (manual e automatico) + notificacoes Estrategia: 1. Deteccao leve e periodica via
   // API REST do Jira (/rest/api/2/issue/{key}/comment, JSON pequeno). Se a REST nao estiver disponivel, cai
@@ -2371,6 +2618,90 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     domCommentIds(scrollAreaEl()).forEach((id) => auto.seenIds.add(id));
   }
   // ---------- notificacoes ----------
+  // ---------- Filtro de notificacoes: so issues NAO aprovadas, NAO silenciadas e em que voce e responsavel, solicitante ou seguidor ----------
+  const NOTIF_MUTE_KEY = 'uhub-notif-muted';
+  const notifElig = new Map();
+  const notifSkipSeen = new Set();
+  function notifLog(e) { try { diag({ kind: 'notif-gate', err: String((e && e.message) || e) }); } catch {} }
+  function notifSkip(key, why) {
+    try {
+      const sig = `${key}|${why}`;
+      if (notifSkipSeen.has(sig)) return;
+      notifSkipSeen.add(sig);
+      diag({ kind: 'notif-skip', skipped: String(key || ''), why: String(why || '') });
+    } catch {}
+  }
+  function notifMutedMap() {
+    try {
+      const m = JSON.parse(GM_getValue(NOTIF_MUTE_KEY, '{}'));
+      return m && typeof m === 'object' ? m : {};
+    } catch (e) { notifLog(e); return {}; }
+  }
+  function notifIsMuted(key) {
+    try { return !!notifMutedMap()[String(key || '').toUpperCase()]; } catch (e) { notifLog(e); return false; }
+  }
+  function notifSetMuted(key, on) {
+    try {
+      const K = String(key || '').toUpperCase();
+      if (!K) return false;
+      const m = notifMutedMap();
+      if (on) m[K] = Date.now(); else delete m[K];
+      GM_setValue(NOTIF_MUTE_KEY, JSON.stringify(m));
+      notifElig.delete(K);
+      return true;
+    } catch (e) { notifLog(e); return false; }
+  }
+  // "Eu" = conta logada (usuario do Jira e nome exibido no cabecalho)
+  function notifMe() {
+    const names = new Set();
+    try { const u = currentUser(); if (u) names.add(u); } catch (e) { notifLog(e); }
+    try {
+      const el = q1('#user-options [data-displayname]') || q1('[data-displayname]');
+      const d = el && el.getAttribute('data-displayname');
+      if (d) names.add(d.trim().toLowerCase());
+    } catch (e) { notifLog(e); }
+    return names;
+  }
+  async function notifGate(key, opts) {
+    const K = String(key || '').toUpperCase();
+    if (!K) return { ok: false, why: 'sem-issue' };
+    const isStatus = !!(opts && opts.status);
+    try {
+      if (notifIsMuted(K)) return { ok: false, why: 'silenciada' };
+      const cur = String(state.issueKey || getIssueKey() || '').toUpperCase();
+      if (!isStatus && K === cur && issueIsFinal()) return { ok: false, why: 'aprovada', final: true };
+      const hit = notifElig.get(K);
+      if (!isStatus && hit && Date.now() - hit.at < 120000) return hit.v;
+      const base = `${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(K)}`;
+      const opt = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
+      const [r1, r2] = await Promise.all([
+        fetch(`${base}?fields=status,assignee,reporter`, opt),
+        fetch(`${base}/watchers`, opt).catch(() => null),
+      ]);
+      if (!r1.ok) throw new Error(`HTTP ${r1.status}`);
+      const j1 = await r1.json();
+      const f = (j1 && j1.fields) || {};
+      const st = f.status || {};
+      const cat = st.statusCategory && st.statusCategory.key;
+      const final = cat === 'done' || (!!st.name && FINAL_STATUS_RE.test(String(st.name).trim()));
+      const me = notifMe();
+      const isMe = (u) => !!u && [u.name, u.key, u.displayName, u.emailAddress].some((x) => x && me.has(String(x).trim().toLowerCase()));
+      let watching = false;
+      let known = false;
+      if (r2 && r2.ok) {
+        const w = await r2.json();
+        if (w && typeof w.isWatching === 'boolean') { watching = w.isWatching; known = true; }
+      }
+      const involved = isMe(f.assignee) || isMe(f.reporter) || watching || !known;
+      const v = { ok: (isStatus || !final) && involved, why: (final && !isStatus) ? 'aprovada' : (involved ? '' : 'sem-vinculo'), final, involved };
+      if (isStatus) notifElig.delete(K); else notifElig.set(K, { at: Date.now(), v });
+      return v;
+    } catch (e) {
+      notifLog(e);
+      const old = notifElig.get(K);
+      return old ? (isStatus ? { ok: old.v.involved !== false, why: '' } : old.v) : { ok: true, why: 'sem-dados' };
+    }
+  }
   function claimNotification(id) {
     const key = 'uhub-notified-ids';
     let list = [];
@@ -2431,11 +2762,29 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     return '';
   }
   function notifyNewComments(comments) {
+    const k = state.issueKey;
+    notifGate(k).then((g) => {
+      if (g && g.ok) notifyNewCommentsNow(comments);
+      else notifSkip(k, g && g.why);
+    }).catch((e) => { notifLog(e); });
+  }
+  function notifyNewCommentsNow(comments) {
     const toNotify = comments.filter((c) => claimNotification(c.id));
     if (!toNotify.length) return;
     const key = state.issueKey;
     const focused = document.visibilityState === 'visible' && document.hasFocus();
     const first = toNotify[toNotify.length - 1];
+    try {
+      const ncTitle = issueTitleForNotif() || key;
+      const ncT0 = Date.now();
+      toNotify.forEach((c, i) => {
+        const s = String(c.text || '');
+        ncAdd({
+          id: `comment:${key}:${c.id}`, key, title: ncTitle, kind: 'comment', cid: String(c.id), at: ncT0 + i,
+          text: `${c.authorDisplay}: ${(s.length > 140 ? `${s.slice(0, 137)}…` : s) || '(sem texto)'}`,
+        });
+      });
+    } catch (e) { ncLog(e); }
     showToast(toNotify.length === 1
       ? `Novo comentário de ${first.authorDisplay}`
       : `${toNotify.length} novos comentários`, 5000);
@@ -2451,6 +2800,892 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       text = `${toNotify.length} comentários: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`;
     }
     sendSystemNotification(title, text, () => focusComment(first.id), { sticky: true });
+  }
+  // ---------- Central de notificacoes (dados e sino) ---------- Registro unico (GM_getValue) lido por todas as abas; o BroadcastChannel leva a lista as outras abas na hora e a uniao por id garante que nada se perde (lido vence).
+  const NC_KEY = 'uhub-nc-items';
+  const NC_MAX = 200;
+  let ncChan = null;
+  let ncStarted = false;
+  function ncLog(e) { try { diag({ kind: 'notif-center', err: String((e && e.message) || e) }); } catch {} }
+  function ncRead() {
+    try {
+      const l = JSON.parse(GM_getValue(NC_KEY, '[]'));
+      return Array.isArray(l) ? l.filter((x) => x && typeof x === 'object' && x.id && x.key) : [];
+    } catch (e) { ncLog(e); return []; }
+  }
+  function ncMerge(a, b) {
+    const m = new Map();
+    a.concat(b).forEach((x) => {
+      const p = m.get(x.id);
+      m.set(x.id, p ? Object.assign({}, p, { read: !!(p.read || x.read) }) : x);
+    });
+    return Array.from(m.values());
+  }
+  function ncSave(list, quiet) {
+    try {
+      const sorted = list.filter((x) => x && x.key).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-NC_MAX);
+      GM_setValue(NC_KEY, JSON.stringify(sorted));
+      if (!quiet && ncChan) { try { ncChan.postMessage({ t: 'nc', list: sorted }); } catch (e) { ncLog(e); } }
+      let detail = { fresh: [], remote: !!quiet, newest: null };
+      if (ncSeen) {
+        const old = sorted.filter((x) => ncSeen.has(x.id));
+        detail = { fresh: sorted.filter((x) => !ncSeen.has(x.id)), remote: !!quiet, newest: old.length ? old[old.length - 1] : null };
+        detail.fresh.forEach((x) => ncSeen.add(x.id));
+      }
+      document.dispatchEvent(new CustomEvent('uhub-nc-changed', { detail }));
+    } catch (e) { ncLog(e); }
+  }
+  function ncUnread() { return ncRead().filter((x) => !x.read).length; }
+  function ncAdd(item) {
+    try {
+      if (!item || !item.id || !item.key) return;
+      ncStart();
+      const cur = ncRead();
+      const id = String(item.id);
+      if (cur.some((x) => x.id === id)) return;
+      cur.push({
+        id, key: String(item.key || ''), title: String(item.title || ''), text: String(item.text || ''),
+        kind: item.kind || 'other', cid: item.cid ? String(item.cid) : '', at: item.at || Date.now(),
+        read: ncTabActive() && String(item.key || '') === String(state.issueKey || getIssueKey() || ''),
+      });
+      ncSave(cur);
+    } catch (e) { ncLog(e); }
+  }
+  function ncMarkRead(ids) {
+    try {
+      const set = ids ? new Set(ids.map(String)) : null;
+      const cur = ncRead();
+      let changed = false;
+      cur.forEach((x) => { if (!x.read && (!set || set.has(x.id))) { x.read = true; changed = true; } });
+      if (changed) ncSave(cur);
+    } catch (e) { ncLog(e); }
+  }
+  function ncSyncBadge() {
+    try {
+      const dot = gid('uhub-nc-dot');
+      if (!dot) return;
+      const n = ncUnread();
+      dot.style.opacity = n ? '1' : '0';
+      const a = gid('uhub-nc-btn');
+      if (a) {
+        const t = n ? `Central de notificações (${n} não lida${n > 1 ? 's' : ''})` : 'Central de notificações';
+        a.title = t;
+        a.setAttribute('aria-label', t);
+      }
+    } catch (e) { ncLog(e); }
+  }
+  function ncStart() {
+    if (ncStarted) return;
+    ncStarted = true;
+    try { document.addEventListener('uhub-nc-changed', ncSyncBadge); } catch (e) { ncLog(e); }
+    ncPopInit();
+    try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ncSyncBadge(); }); } catch (e) { ncLog(e); }
+    try {
+      if (typeof BroadcastChannel !== 'function') return;
+      ncChan = new BroadcastChannel('uhub-nc');
+      ncChan.onmessage = (ev) => {
+        try {
+          const d = ev && ev.data;
+          if (!d) return;
+          if (d.t === 'focus') { ncOnFocusReq(d); return; }
+          if (d.t === 'ack') { ncOnAck(d); return; }
+          if (d.t === 'spot') { ncSpotDone = true; ncSpotClose(false); return; }
+          if (d.t !== 'nc' || !Array.isArray(d.list)) return;
+          ncSave(ncMerge(ncRead(), d.list.filter((x) => x && x.id)), true);
+        } catch (e) { ncLog(e); }
+      };
+    } catch (e) { ncLog(e); }
+  }
+  function ncBuildBell() {
+    ncStart();
+    const ICON_BELL = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>';
+    const li = makeHeaderLink('uhub-nc-btn', 'uhub-nc-header-item', 'Central de notificações', 'Central de notificações', ICON_BELL, (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      try { document.dispatchEvent(new CustomEvent('uhub-nc-toggle')); } catch (e) { ncLog(e); }
+    });
+    const a = li.firstChild;
+    a.style.position = 'relative';
+    a.setAttribute('aria-expanded', 'false');
+    const dot = mk('span');
+    dot.id = 'uhub-nc-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.cssText = `position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ED7000;pointer-events:none;opacity:${ncUnread() ? 1 : 0};transition:opacity 0.2s ease`;
+    a.appendChild(dot);
+    return li;
+  }
+  // ---------- Central de notificacoes (popover) ---------- Lista em ordem decrescente, eventos seguidos da mesma issue viram uma linha so, 30 por vez ao rolar.
+  const NC_PAGE = 30;
+  let ncPopReady = false;
+  let ncView = [];
+  function ncPopInit() {
+    if (ncPopReady) return;
+    ncPopReady = true;
+    try {
+      GM_addStyle(`
+#uhub-nc-pop { position: fixed; display: none; flex-direction: column; box-sizing: border-box; background: var(--uhub-bg, #fff); border: 1px solid var(--uhub-border, #dfe1e6); border-radius: 4px; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.25); z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 150)); overflow: hidden; font-size: 11px; color: #172b4d; line-height: 1.4 }
+#uhub-nc-pop.uhub-open { display: flex }
+#uhub-nc-pop .nc-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--uhub-border, #dfe1e6); background: var(--uhub-bg-subtle, #f7f8f9) }
+#uhub-nc-pop .nc-head strong { flex: 1 1 auto; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em }
+#uhub-nc-pop .nc-icon-btn { appearance: none; border: 0; background: transparent; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; color: #42526e; cursor: pointer; flex: 0 0 auto }
+#uhub-nc-pop .nc-icon-btn:hover:not(:disabled) { background: rgba(9, 30, 66, 0.08); color: #172b4d }
+#uhub-nc-pop .nc-icon-btn:disabled { opacity: 0.4; cursor: default }
+#uhub-nc-pop .nc-icon-btn:focus-visible, #uhub-nc-pop .nc-item:focus-visible { outline: 2px solid #4c9aff; outline-offset: -2px }
+#uhub-nc-pop .nc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+#uhub-nc-pop .nc-item { appearance: none; display: block; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-bottom: 1px solid #ebecf0; background: #ffffff; padding: 10px 16px; font: inherit; color: inherit; cursor: pointer }
+#uhub-nc-pop .nc-item:hover { background: #f4f5f7 }
+#uhub-nc-pop .nc-item.nc-unread { background: #eaf2ff }
+#uhub-nc-pop .nc-item.nc-unread:hover { background: #deebff }
+#uhub-nc-pop .nc-top { display: flex; align-items: baseline; gap: 8px }
+#uhub-nc-pop .nc-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 400 }
+#uhub-nc-pop .nc-unread .nc-title { font-weight: 700 }
+#uhub-nc-pop .nc-time { flex: 0 0 auto; color: #6b778c; font-variant-numeric: tabular-nums }
+#uhub-nc-pop .nc-text { margin-top: 2px; color: #42526e; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+#uhub-nc-pop .nc-unread .nc-text { color: #172b4d; font-weight: 600 }
+#uhub-nc-pop .nc-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 32px 24px; color: #6b778c }
+#uhub-nc-pop .nc-state svg { opacity: 0.5 }
+#uhub-nc-pop .nc-state strong { font-size: 14px; color: #172b4d }
+#uhub-nc-pop .nc-state button { appearance: none; border: 1px solid var(--uhub-border, #dfe1e6); background: var(--uhub-bg-subtle, #f7f8f9); border-radius: 4px; min-height: 30px; padding: 0 12px; margin-top: 6px; font: inherit; color: #172b4d; cursor: pointer }
+#uhub-nc-pop .nc-loading { padding: 12px; text-align: center; color: #6b778c }
+`);
+      document.addEventListener('uhub-nc-toggle', () => ncPopToggle());
+      document.addEventListener('pointerdown', ncPopOutside, true);
+      document.addEventListener('keydown', (ev) => {
+        try { if (ev.key === 'Escape' && ncPopOpen()) { ev.stopPropagation(); ncPopToggle(false); } } catch (e) { ncLog(e); }
+      }, true);
+      window.addEventListener('resize', () => { try { if (ncPopOpen()) ncPopPlace(); } catch (e) { ncLog(e); } });
+      setInterval(() => { if (ncPopOpen()) ncPopTime(); }, 30000);
+      ncLiveInit();
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopOpen() {
+    const p = gid('uhub-nc-pop');
+    return !!(p && p.classList.contains('uhub-open') && !p.classList.contains('nc-closing'));
+  }
+  function ncPopEl() {
+    let p = gid('uhub-nc-pop');
+    if (p) return p;
+    p = mk('div');
+    p.id = 'uhub-nc-pop';
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-label', 'Central de notificações');
+    p.addEventListener('click', ncPopClick);
+    document.body.appendChild(p);
+    return p;
+  }
+  function ncPopOutside(ev) {
+    try {
+      if (!ncPopOpen()) return;
+      const t = ev.target;
+      if (t && t.closest && (t.closest('#uhub-nc-pop') || t.closest('#uhub-nc-btn'))) return;
+      ncPopToggle(false);
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopPlace() {
+    const btn = gid('uhub-nc-btn');
+    const p = gid('uhub-nc-pop');
+    if (!btn || !p) return;
+    const r = btn.getBoundingClientRect();
+    const w = Math.min(380, window.innerWidth - 16);
+    const top = Math.round(r.bottom + 6);
+    p.style.width = `${w}px`;
+    p.style.top = `${top}px`;
+    p.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8)))}px`;
+    p.style.maxHeight = `${Math.max(160, Math.min(560, window.innerHeight - top - 12))}px`;
+  }
+  function ncPopToggle(force) {
+    try {
+      const open = ncPopOpen();
+      const want = force === undefined ? !open : !!force;
+      if (want === open) return;
+      const btn = gid('uhub-nc-btn');
+      if (btn) btn.setAttribute('aria-expanded', String(want));
+      if (!want) {
+        const q = gid('uhub-nc-pop');
+        if (q) {
+          q.classList.add('nc-closing');
+          clearTimeout(ncCloseT);
+          ncCloseT = setTimeout(() => { q.classList.remove('uhub-open', 'nc-closing'); }, 130);
+        }
+        return;
+      }
+      try { toggleSettingsPanel(false); } catch {}
+      try { toggleNotifyPopover(false); } catch {}
+      try { toggleMetaPopover(false); } catch {}
+      const p = ncPopEl();
+      ncPopRender(p);
+      ncPopPlace();
+      clearTimeout(ncCloseT);
+      p.classList.remove('nc-closing');
+      p.classList.add('uhub-open');
+    } catch (e) { ncLog(e); }
+  }
+  function ncAgo(ts) {
+    const s = Math.max(0, Math.floor((Date.now() - (ts || 0)) / 1000));
+    if (s < 60) return 'agora';
+    const m = Math.floor(s / 60);
+    if (m < 60) return `há ${m} min`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `há ${h} h`;
+    const d = Math.floor(h / 24);
+    if (d < 7) return `há ${d} d`;
+    const dt = new Date(ts);
+    return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  }
+  function ncGroups(list) {
+    const sorted = list.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+    const out = [];
+    sorted.forEach((x) => {
+      const g = out[out.length - 1];
+      if (g && x.key && g.key === x.key) g.items.push(x);
+      else out.push({ key: x.key || '', items: [x] });
+    });
+    return out;
+  }
+  function ncGroupText(g) {
+    if (g.items.length === 1) return g.items[0].text;
+    if (g.items.every((x) => x.kind === 'comment')) {
+      const names = [];
+      g.items.forEach((x) => { const n = String(x.text).split(': ')[0]; if (n && !names.includes(n)) names.push(n); });
+      return `${g.items.length} comentários: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`;
+    }
+    return `${g.items.length} novidades`;
+  }
+  function ncRow(g, idx) {
+    const unread = g.items.some((x) => !x.read);
+    const b = mk('button');
+    b.type = 'button';
+    b.className = `nc-item${unread ? ' nc-unread' : ''}`;
+    if (ncFresh && g.items.some((x) => ncFresh.has(x.id))) b.classList.add('nc-fresh');
+    b.dataset.i = String(idx);
+    b.title = g.key;
+    const top = mk('div');
+    top.className = 'nc-top';
+    const t = mk('span');
+    t.className = 'nc-title';
+    t.textContent = g.items[0].title || g.key || 'Notificação';
+    const when = mk('span');
+    when.className = 'nc-time';
+    when.dataset.at = String(g.items[0].at || 0);
+    when.textContent = ncAgo(g.items[0].at);
+    top.appendChild(t);
+    top.appendChild(when);
+    const tx = mk('div');
+    tx.className = 'nc-text';
+    tx.textContent = ncGroupText(g);
+    b.appendChild(top);
+    b.appendChild(tx);
+    if (g.items.length < 2) return b;
+    return ncGroupWrap(g, b, top, when, t);
+  }
+  function ncState(title, msg, label, onClick) {
+    const d = mk('div');
+    d.className = 'nc-state';
+    d.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>';
+    const s = mk('strong');
+    s.textContent = title;
+    const m = mk('span');
+    m.textContent = msg;
+    d.appendChild(s);
+    d.appendChild(m);
+    if (label) {
+      const b = mk('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      d.appendChild(b);
+    }
+    return d;
+  }
+  function ncAppend(body, upto) {
+    const n = Number(body.dataset.n) || 0;
+    const end = Math.min(upto, ncView.length);
+    const frag = document.createDocumentFragment();
+    for (let i = n; i < end; i += 1) frag.appendChild(ncRow(ncView[i], i));
+    body.appendChild(frag);
+    body.dataset.n = String(end);
+  }
+  function ncPopScroll(ev) {
+    try {
+      const body = ev.currentTarget;
+      if (ncPending && body.scrollTop <= 4) { ncPopFlush(); return; }
+      const n = Number(body.dataset.n) || 0;
+      if (n >= ncView.length || body.querySelector('.nc-loading')) return;
+      if (body.scrollTop + body.clientHeight < body.scrollHeight - 48) return;
+      const ld = mk('div');
+      ld.className = 'nc-loading';
+      ld.textContent = 'Carregando…';
+      body.appendChild(ld);
+      setTimeout(() => { try { ld.remove(); ncAppend(body, n + NC_PAGE); } catch (e) { ncLog(e); } }, 160);
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopSyncMark() {
+    try {
+      const m = gid('uhub-nc-markall');
+      if (m) m.disabled = !ncUnread();
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopTime() {
+    try {
+      const p = gid('uhub-nc-pop');
+      if (!p) return;
+      Array.from(p.querySelectorAll('.nc-time')).forEach((el) => { el.textContent = ncAgo(Number(el.dataset.at)); });
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopRender(p) {
+    p.textContent = '';
+    let list = null;
+    try {
+      list = JSON.parse(GM_getValue(NC_KEY, '[]'));
+      if (!Array.isArray(list)) throw new Error('formato inválido');
+      list = list.filter((x) => x && typeof x === 'object' && x.id);
+    } catch (e) { ncLog(e); list = null; }
+    ncKnown = new Set(list ? list.map((x) => x.id) : []);
+    ncPending = 0;
+    const head = mk('div');
+    head.className = 'nc-head';
+    const h = mk('strong');
+    h.textContent = 'Notificações';
+    const mark = mk('button');
+    mark.type = 'button';
+    mark.id = 'uhub-nc-markall';
+    mark.className = 'nc-icon-btn';
+    mark.title = 'Marcar todas como lidas';
+    mark.setAttribute('aria-label', 'Marcar todas como lidas');
+    mark.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.5 6.5 17 15 8"></path><path d="M11 16.5 12.5 18 22 8"></path></svg>';
+    mark.disabled = !list || !list.some((x) => !x.read);
+    mark.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      try {
+        ncMarkRead(null);
+        ncPopSyncMark();
+      } catch (e) { ncLog(e); }
+    });
+    head.appendChild(h);
+    head.appendChild(mark);
+    const body = mk('div');
+    body.className = 'nc-body';
+    if (!list) {
+      body.appendChild(ncState('Não foi possível carregar', 'Tente novamente em instantes.', 'Tentar de novo', () => ncPopRender(p)));
+    } else if (!list.length) {
+      body.appendChild(ncState('Tudo em dia', 'Comentários, mudanças de status, anexos e prazos das suas issues aparecem aqui.'));
+    } else {
+      ncView = ncGroups(list);
+      body.dataset.n = '0';
+      ncAppend(body, NC_PAGE);
+      body.addEventListener('scroll', ncPopScroll);
+    }
+    p.appendChild(head);
+    p.appendChild(body);
+  }
+  function ncFail(msg, key) {
+    try { diag({ kind: 'nc-click-fail', target: String(key || ''), msg: String(msg || '') }); } catch {}
+    try { showToast(String(msg || 'Erro ao abrir a notificação'), 6000); } catch {}
+  }
+  function ncGoto(key, cid) {
+    try {
+      if (!key) { ncFail('Esta notificação não tem issue associada', ''); return; }
+      if ((state.issueKey || getIssueKey()) === key) { ncStat('mesmaAba'); focusComment(cid || null); return; }
+      ncAskTab(key, cid);
+    } catch (e) { ncLog(e); ncFail(`Não foi possível abrir ${key}: ${(e && e.message) || e}`, key); }
+  }
+  function ncPopClick(ev) {
+    try {
+      const sub = ev.target && ev.target.closest ? ev.target.closest('.nc-sub') : null;
+      if (sub) { ncPopSubClick(sub); return; }
+      const row = ev.target && ev.target.closest && ev.target.closest('.nc-item');
+      if (!row) return;
+      const g = ncView[Number(row.dataset.i)];
+      if (!g) { ncFail('Notificação não encontrada na lista. Feche e abra a central e tente de novo', ''); return; }
+      if (g.items.length > 1) { ncGroupToggle(row); return; }
+      if (g.key) ncMarkKeyRead(g.key); else ncMarkRead(g.items.map((x) => x.id));
+      ncPopSyncMark();
+      ncPopToggle(false);
+      const withCid = g.items.find((x) => x.cid);
+      ncGoto(g.key, withCid ? withCid.cid : '');
+    } catch (e) { ncLog(e); ncFail(`Erro ao abrir a notificação: ${(e && e.message) || e}`, ''); }
+  }
+  // ---------- Central de notificacoes (tempo real e aba aberta) ---------- Com a lista aberta: se o topo esta visivel, a novidade entra na hora; se nao, ela espera (aviso "N novas") ate voce rolar ate o topo ou fechar a lista. Ao clicar num item, as outras abas sao consultadas; se nenhuma conseguir vir para a frente, abre nova aba.
+  const ncAsks = new Map();
+  let ncKnown = new Set();
+  let ncPending = 0;
+  let ncFresh = null;
+  function ncLiveInit() {
+    try {
+      GM_addStyle(`
+#uhub-nc-pop .nc-fresh { animation: nc-fresh 0.35s ease-out }
+@keyframes nc-fresh { from { opacity: 0.25 } to { opacity: 1 } }
+#uhub-nc-pop .nc-pending { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 2; appearance: none; border: 0; border-radius: 15px; height: 30px; min-height: 30px; padding: 0 14px; background: #172b4d; color: #ffffff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(9, 30, 66, 0.3) }
+#uhub-nc-pop .nc-pending:hover { background: #253858 }
+@media (prefers-reduced-motion: reduce) { #uhub-nc-pop .nc-fresh { animation: none } }
+`);
+      document.addEventListener('uhub-nc-changed', ncPopLive);
+      ncLinksInit();
+      ncGroupInit();
+      ncFxInit();
+    } catch (e) { ncLog(e); }
+  }
+  function ncPendingUI() {
+    try {
+      const p = gid('uhub-nc-pop');
+      if (!p) return;
+      let b = p.querySelector('.nc-pending');
+      if (!ncPending) { if (b) b.remove(); return; }
+      if (!b) {
+        b = mk('button');
+        b.type = 'button';
+        b.className = 'nc-pending';
+        b.addEventListener('click', () => { try { ncPopFlush(); } catch (e) { ncLog(e); } });
+        p.appendChild(b);
+      }
+      b.textContent = ncPending === 1 ? '↑ 1 nova' : `↑ ${ncPending} novas`;
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopFlush() {
+    try {
+      const p = gid('uhub-nc-pop');
+      if (!p || !ncPopOpen()) return;
+      const prev = ncKnown;
+      const openBody = p.querySelector('.nc-body');
+      ncOpenIds = new Set();
+      if (openBody) {
+        Array.from(openBody.querySelectorAll('.nc-group.nc-open > .nc-item')).forEach((h) => {
+          const og = ncView[Number(h.dataset.i)];
+          if (og) og.items.forEach((x) => ncOpenIds.add(x.id));
+        });
+      }
+      ncFresh = new Set(ncRead().filter((x) => !prev.has(x.id)).map((x) => x.id));
+      ncPopRender(p);
+      ncOpenIds = null;
+      ncFresh = null;
+      ncPendingUI();
+    } catch (e) { ncFresh = null; ncOpenIds = null; ncLog(e); }
+  }
+  function ncPopLive() {
+    try {
+      if (!ncPopOpen()) return;
+      const p = gid('uhub-nc-pop');
+      const body = p && p.querySelector('.nc-body');
+      if (!body) return;
+      const list = ncRead();
+      const byId = new Map(list.map((x) => [x.id, x]));
+      const fade = [];
+      const mark = (el, unread) => {
+        if (unread) el.classList.add('nc-unread');
+        else if (el.classList.contains('nc-unread')) fade.push(el);
+      };
+      Array.from(body.querySelectorAll('.nc-item, .nc-sub')).forEach((el) => {
+        if (el.classList.contains('nc-sub')) {
+          const cur = byId.get(el.dataset.id);
+          if (cur) mark(el, !cur.read);
+          return;
+        }
+        const g = ncView[Number(el.dataset.i)];
+        if (!g) return;
+        mark(el, g.items.some((x) => { const cur = byId.get(x.id); return cur ? !cur.read : !x.read; }));
+      });
+      ncFadeRead(fade);
+      ncPopSyncMark();
+      ncPending = list.filter((x) => !ncKnown.has(x.id)).length;
+      if (!ncPending) { ncPendingUI(); return; }
+      if (body.scrollTop <= 4) ncPopFlush();
+      else ncPendingUI();
+    } catch (e) { ncLog(e); }
+  }
+  function ncOpenNew(key, cid, href) {
+    try {
+      const url = href || `${jiraBaseUrl()}/browse/${encodeURIComponent(key)}${cid ? `?focusedCommentId=${encodeURIComponent(cid)}` : ''}`;
+      let w = null;
+      try { w = window.open('', `uhub-issue-${key}`); } catch (e) { ncLog(e); }
+      if (w) {
+        let fresh = false;
+        try { fresh = w.location.href === 'about:blank'; } catch { fresh = false; }
+        ncStat(fresh ? 'novaAba' : 'abaReaproveitada');
+        if (fresh) w.location.href = url;
+        try { w.focus(); } catch {}
+        return;
+      }
+      ncStat('novaAba');
+      try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) { ncLog(e); }
+      window.open(url, '_blank', 'noopener');
+    } catch (e) { ncLog(e); ncFail(`Não foi possível abrir a aba de ${key}: ${(e && e.message) || e}`, key); }
+  }
+  function ncAskTab(key, cid) {
+    try {
+      if (!ncChan) { ncOpenNew(key, cid); return; }
+      const req = Math.random().toString(36).slice(2);
+      const ask = { have: false, done: false, t1: 0, t2: 0, fin: null };
+      ask.fin = (open) => {
+        if (ask.done) return;
+        ask.done = true;
+        clearTimeout(ask.t1);
+        clearTimeout(ask.t2);
+        ncAsks.delete(req);
+        if (open) ncOpenNew(key, cid);
+      };
+      ncAsks.set(req, ask);
+      ask.t1 = setTimeout(() => { if (!ask.have) ask.fin(true); }, 150);
+      ask.t2 = setTimeout(() => ask.fin(true), 900);
+      ncChan.postMessage({ t: 'focus', req, key, cid });
+    } catch (e) { ncLog(e); ncOpenNew(key, cid); }
+  }
+  function ncOnFocusReq(d) {
+    try {
+      if (!ncChan || !d || !d.key || String(d.key) !== String(state.issueKey || getIssueKey() || '')) return;
+      ncChan.postMessage({ t: 'ack', req: d.req, have: true });
+      focusComment(d.cid || null);
+      setTimeout(() => {
+        try { ncChan.postMessage({ t: 'ack', req: d.req, ok: document.visibilityState === 'visible' }); } catch (e) { ncLog(e); }
+      }, 250);
+    } catch (e) { ncLog(e); }
+  }
+  function ncOnAck(d) {
+    try {
+      const ask = d && ncAsks.get(d.req);
+      if (!ask) return;
+      if (d.have) { ask.have = true; return; }
+      if (d.ok) ncStat('abaVisivel');
+      ask.fin(d.ok === false);
+    } catch (e) { ncLog(e); }
+  }
+  // ---------- estatisticas de abas (resgate x aba nova) ----------
+  function ncStat(k) {
+    try {
+      const s = JSON.parse(GM_getValue('uhub-nc-stats', '{}')) || {};
+      s[k] = (s[k] || 0) + 1;
+      GM_setValue('uhub-nc-stats', JSON.stringify(s));
+    } catch (e) { ncLog(e); }
+  }
+
+
+
+  // ---------- Central de notificacoes (abas nomeadas) ---------- Cada aba de issue recebe o nome "uhub-issue-CHAVE". Clique com ctrl/cmd ou botao do meio num link de issue do Jira passa a abrir a aba por aqui (nomeada e ligada a esta), para a central achar e reaproveitar depois.
+  function ncKeyFromHref(href) {
+    try {
+      const u = new URL(href, location.href);
+      if (u.origin !== location.origin) return '';
+      const m = /\/browse\/([A-Z][A-Z0-9_]*-\d+)\/?$/i.exec(u.pathname);
+      return m ? m[1].toUpperCase() : '';
+    } catch (e) { ncLog(e); return ''; }
+  }
+  function ncNameTab() {
+    try {
+      const key = state.issueKey || getIssueKey();
+      if (key) window.name = `uhub-issue-${key}`;
+    } catch (e) { ncLog(e); }
+  }
+  function ncOnLinkClick(ev) {
+    try {
+      if (!ev.isTrusted || ev.defaultPrevented) return;
+      const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if (!a) return;
+      const wants = ev.type === 'auxclick'
+        ? ev.button === 1
+        : ev.button === 0 && (ev.ctrlKey || ev.metaKey || a.target === '_blank');
+      if (!wants) return;
+      const key = ncKeyFromHref(a.href);
+      if (!key) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ncOpenNew(key, '', a.href);
+    } catch (e) { ncLog(e); }
+  }
+  function ncLinksInit() {
+    try {
+      ncNameTab();
+      document.addEventListener('click', ncOnLinkClick, true);
+      document.addEventListener('auxclick', ncOnLinkClick, true);
+    } catch (e) { ncLog(e); }
+  }
+  // ---------- Central de notificacoes (grupos expansiveis) ---------- Clicar no grupo abre/fecha a lista individual, sob o mesmo titulo da issue.
+  let ncOpenIds = null;
+  function ncGroupInit() {
+    try {
+      GM_addStyle(`
+#uhub-nc-pop .nc-group { border-bottom: 1px solid #ebecf0 }
+#uhub-nc-pop .nc-group > .nc-item { border-bottom: 0 }
+#uhub-nc-pop .nc-chev { flex: 0 0 auto; display: inline-flex; align-self: center; color: #6b778c; transition: transform 0.18s ease }
+#uhub-nc-pop .nc-group.nc-open .nc-chev { transform: rotate(90deg) }
+#uhub-nc-pop .nc-count { flex: 0 0 auto; align-self: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: rgba(9, 30, 66, 0.1); color: #42526e; font-weight: 700; text-align: center; line-height: 18px }
+#uhub-nc-pop .nc-unread .nc-count { background: #0052cc; color: #ffffff }
+#uhub-nc-pop .nc-kids { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.18s ease }
+#uhub-nc-pop .nc-group.nc-open > .nc-kids { grid-template-rows: 1fr }
+#uhub-nc-pop .nc-kids-in { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear 0.18s }
+#uhub-nc-pop .nc-group.nc-open .nc-kids-in { visibility: visible; transition-delay: 0s }
+#uhub-nc-pop .nc-sub { appearance: none; display: flex; align-items: baseline; gap: 8px; box-sizing: border-box; width: calc(100% - 16px); margin-left: 16px; text-align: left; border: 0; border-left: 2px solid #dfe1e6; background: #ffffff; padding: 8px 16px 8px 12px; font: inherit; color: inherit; cursor: pointer }
+#uhub-nc-pop .nc-sub:hover { background: #f4f5f7 }
+#uhub-nc-pop .nc-sub.nc-unread { background: #eaf2ff }
+#uhub-nc-pop .nc-sub.nc-unread:hover { background: #deebff }
+#uhub-nc-pop .nc-sub:focus-visible { outline: 2px solid #4c9aff; outline-offset: -2px }
+#uhub-nc-pop .nc-stext { flex: 1 1 auto; min-width: 0; color: #42526e; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+#uhub-nc-pop .nc-sub.nc-unread .nc-stext { color: #172b4d; font-weight: 600 }
+@media (prefers-reduced-motion: reduce) { #uhub-nc-pop .nc-kids, #uhub-nc-pop .nc-chev { transition: none } }
+`);
+    } catch (e) { ncLog(e); }
+  }
+  function ncGroupWrap(g, b, top, when, title) {
+    const chev = mk('span');
+    chev.className = 'nc-chev';
+    chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>';
+    top.insertBefore(chev, title);
+    const cnt = mk('span');
+    cnt.className = 'nc-count';
+    cnt.textContent = String(g.items.length);
+    top.insertBefore(cnt, when);
+    const wrap = mk('div');
+    wrap.className = 'nc-group';
+    const open = !!(ncOpenIds && g.items.some((x) => ncOpenIds.has(x.id)));
+    if (open) wrap.classList.add('nc-open');
+    b.setAttribute('aria-expanded', String(open));
+    wrap.appendChild(b);
+    const kids = mk('div');
+    kids.className = 'nc-kids';
+    const inner = mk('div');
+    inner.className = 'nc-kids-in';
+    g.items.forEach((x) => {
+      const s = mk('button');
+      s.type = 'button';
+      s.className = `nc-sub${x.read ? '' : ' nc-unread'}`;
+      s.dataset.id = x.id;
+      const tx = mk('span');
+      tx.className = 'nc-stext';
+      tx.textContent = x.text;
+      const tm = mk('span');
+      tm.className = 'nc-time';
+      tm.dataset.at = String(x.at || 0);
+      tm.textContent = ncAgo(x.at);
+      s.appendChild(tx);
+      s.appendChild(tm);
+      inner.appendChild(s);
+    });
+    kids.appendChild(inner);
+    wrap.appendChild(kids);
+    return wrap;
+  }
+  function ncGroupToggle(row) {
+    try {
+      const wrap = row.parentElement;
+      if (!wrap || !wrap.classList.contains('nc-group')) return;
+      row.setAttribute('aria-expanded', String(wrap.classList.toggle('nc-open')));
+    } catch (e) { ncLog(e); }
+  }
+  function ncPopSubClick(sub) {
+    try {
+      const wrap = sub.closest('.nc-group');
+      const head = wrap ? wrap.querySelector('.nc-item') : null;
+      const g = head ? ncView[Number(head.dataset.i)] : null;
+      if (!g) return;
+      const it = g.items.find((x) => x.id === sub.dataset.id);
+      if (!it) return;
+      if (g.key) ncMarkKeyRead(g.key); else ncMarkRead([it.id]);
+      ncPopSyncMark();
+      ncPopToggle(false);
+      ncGoto(g.key, it.cid || '');
+    } catch (e) { ncLog(e); }
+  }
+  // ---------- Central de notificacoes (leitura automatica e fades) ---------- Aba da issue ativa/aberta = notificacoes dessa issue lidas. Marcar como lida some em fade, em cascata (cada linha comeca na metade da anterior).
+  let ncCloseT = 0;
+  function ncTabActive() { return document.visibilityState === 'visible' && document.hasFocus(); }
+  function ncMarkKeyRead(key) {
+    try {
+      if (!key) return;
+      const ids = ncRead().filter((x) => !x.read && x.key === key).map((x) => x.id);
+      if (ids.length) ncMarkRead(ids);
+    } catch (e) { ncLog(e); }
+  }
+  function ncAutoRead() {
+    try {
+      if (!ncTabActive()) return;
+      ncMarkKeyRead(String(state.issueKey || getIssueKey() || ''));
+    } catch (e) { ncLog(e); }
+  }
+  function ncFadeRead(els) {
+    try {
+      let step = 0;
+      els.forEach((el) => {
+        const g = el.closest('.nc-group');
+        const hidden = el.classList.contains('nc-sub') && g && !g.classList.contains('nc-open');
+        const delay = hidden ? 0 : Math.min(step, 10) * 90;
+        if (!hidden) step += 1;
+        if (!delay) el.classList.remove('nc-unread');
+        else setTimeout(() => { try { el.classList.remove('nc-unread'); } catch (e) { ncLog(e); } }, delay);
+      });
+    } catch (e) { ncLog(e); }
+  }
+  function ncFxInit() {
+    try {
+      GM_addStyle(`
+#uhub-nc-pop .nc-item, #uhub-nc-pop .nc-sub { transition: background-color 0.18s ease }
+#uhub-nc-pop .nc-title, #uhub-nc-pop .nc-text, #uhub-nc-pop .nc-stext, #uhub-nc-pop .nc-count { transition: color 0.18s ease, font-weight 0.18s ease, background-color 0.18s ease }
+#uhub-nc-pop .nc-icon-btn { transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease }
+#uhub-nc-pop.nc-closing { opacity: 0; transition: opacity 0.12s ease }
+#uhub-nc-pop .nc-pending { animation: nc-pop-in 0.18s ease-out }
+@keyframes nc-pop-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px) } }
+@media (prefers-reduced-motion: reduce) { #uhub-nc-pop, #uhub-nc-pop * { transition: none !important; animation: none !important } }
+`);
+      document.addEventListener('visibilitychange', ncAutoRead);
+      window.addEventListener('focus', ncAutoRead);
+      ncSeen = new Set(ncRead().map((x) => x.id));
+      try { const all = ncRead(); const clean = all.filter((x) => String(x.id).indexOf('test:') !== 0); if (clean.length !== all.length) ncSave(clean); } catch (e) { ncLog(e); }
+      document.addEventListener('uhub-nc-changed', ncBellOnChange);
+      ncSpotStart();
+      document.addEventListener('uhub-nc-changed', ncAutoRead);
+      ncAutoRead();
+    } catch (e) { ncLog(e); }
+  }
+  // ---------- Central de notificacoes (balanco do sino) ---------- 4 balancos de 15 graus a cada novidade; 1 so se ela entra num grupo da mesma issue; nenhum se a origem e a propria aba ativa ou se a central esta aberta.
+  let ncSeen = null;
+  function ncBellShake(n) {
+    try {
+      const svg = q1('#uhub-nc-btn svg');
+      if (!svg || !svg.animate) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      svg.style.transformOrigin = '50% 8%';
+      svg.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(-15deg)', easing: 'ease-in-out', offset: 0.25 },
+        { transform: 'rotate(15deg)', easing: 'ease-in-out', offset: 0.75 },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 300, iterations: n });
+    } catch (e) { ncLog(e); }
+  }
+  function ncBellOnChange(ev) {
+    try {
+      const d = ev && ev.detail;
+      const f = d && d.fresh ? d.fresh.filter((x) => !x.read) : [];
+      if (!f.length) return;
+      if (document.visibilityState !== 'visible' || ncPopOpen()) return;
+      if (!d.remote && ncTabActive()) return;
+      const myKey = String(state.issueKey || getIssueKey() || '');
+      if (ncTabActive() && f.every((x) => x.key === myKey)) return;
+      const same = f.every((x) => x.key && x.key === f[0].key);
+      const joins = same && (f.length > 1 || !!(d.newest && d.newest.key === f[0].key));
+      ncBellShake(joins ? 1 : 4);
+    } catch (e) { ncLog(e); }
+  }
+  // ---------- Central de notificacoes (apresentacao na primeira vez) ---------- Balao ancorado no sino, uma unica vez: aparece quando o sino esta visivel e a aba esta a vista, acompanha redimensionamentos e some ao ser dispensado (nas outras abas tambem).
+  const NC_SPOT_KEY = 'uhub-nc-spotlight';
+  let ncSpotDone = false;
+  let ncSpotTries = 0;
+  let ncSpotTimer = 0;
+  let ncSpotIv = 0;
+  let ncSpotRaf = 0;
+  function ncSpotSeen() {
+    try { return !!GM_getValue(NC_SPOT_KEY, false); } catch (e) { return false; }
+  }
+  function ncSpotStart() {
+    try {
+      if (ncSpotSeen()) return;
+      ncSpotTimer = setInterval(ncSpotTry, 1500);
+    } catch (e) { ncLog(e); }
+  }
+  function ncSpotTry() {
+    try {
+      if (ncSpotDone || ncSpotSeen() || ncSpotTries > 80) { clearInterval(ncSpotTimer); return; }
+      ncSpotTries += 1;
+      if (gid('uhub-nc-spot') || document.visibilityState !== 'visible') return;
+      const btn = gid('uhub-nc-btn');
+      const r = btn ? btn.getBoundingClientRect() : null;
+      if (!r || !r.width || !r.height) return;
+      clearInterval(ncSpotTimer);
+      ncSpotShow();
+    } catch (e) { ncLog(e); }
+  }
+  function ncSpotPlace() {
+    try {
+      const el = gid('uhub-nc-spot');
+      if (!el) return;
+      const btn = gid('uhub-nc-btn');
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const w = Math.min(340, vw - 16);
+      const r = btn ? btn.getBoundingClientRect() : null;
+      const ok = !!(r && r.width && r.height);
+      const cx = ok ? r.left + r.width / 2 : vw - 40;
+      const top = ok ? Math.round(r.bottom + 12) : 64;
+      const left = Math.round(Math.max(8, Math.min(cx - w / 2, vw - w - 8)));
+      el.style.width = `${w}px`;
+      el.style.top = `${top}px`;
+      el.style.left = `${left}px`;
+      el.style.setProperty('--ns-arrow', `${Math.round(Math.max(14, Math.min(cx - left - 6, w - 26)))}px`);
+      el.classList.toggle('ns-noarrow', !ok);
+    } catch (e) { ncLog(e); }
+  }
+  function ncSpotReflow() {
+    if (ncSpotRaf) return;
+    ncSpotRaf = requestAnimationFrame(() => { ncSpotRaf = 0; ncSpotPlace(); });
+  }
+  function ncSpotKey(ev) {
+    try { if (ev.key === 'Escape') { ev.stopPropagation(); ncSpotClose(true); } } catch (e) { ncLog(e); }
+  }
+  function ncSpotOnToggle() { ncSpotClose(true); }
+  function ncSpotClose(remember) {
+    try {
+      clearInterval(ncSpotTimer);
+      clearInterval(ncSpotIv);
+      window.removeEventListener('resize', ncSpotReflow);
+      document.removeEventListener('keydown', ncSpotKey, true);
+      document.removeEventListener('uhub-nc-toggle', ncSpotOnToggle);
+      const btn = gid('uhub-nc-btn');
+      if (btn) btn.classList.remove('ns-pulse');
+      if (remember) {
+        ncSpotDone = true;
+        GM_setValue(NC_SPOT_KEY, true);
+        if (ncChan) { try { ncChan.postMessage({ t: 'spot' }); } catch (e) { ncLog(e); } }
+      }
+      const el = gid('uhub-nc-spot');
+      if (el) {
+        el.classList.add('ns-out');
+        setTimeout(() => { try { el.remove(); } catch (e) { ncLog(e); } }, 220);
+      }
+    } catch (e) { ncLog(e); }
+  }
+  function ncSpotShow() {
+    try {
+      GM_addStyle(`
+#uhub-nc-spot { position: fixed; box-sizing: border-box; z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 170)); background: #ffffff; color: #172b4d; border: 1px solid var(--uhub-border, #dfe1e6); border-radius: 6px; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.3); font-size: 11px; line-height: 1.5; animation: ns-in 0.25s ease-out }
+#uhub-nc-spot.ns-out { opacity: 0; transition: opacity 0.2s ease }
+#uhub-nc-spot .ns-arrow { position: absolute; top: -7px; left: var(--ns-arrow, 24px); width: 12px; height: 12px; background: #ffffff; border-left: 1px solid var(--uhub-border, #dfe1e6); border-top: 1px solid var(--uhub-border, #dfe1e6); transform: rotate(45deg) }
+#uhub-nc-spot.ns-noarrow .ns-arrow { display: none }
+#uhub-nc-spot .ns-body { position: relative; box-sizing: border-box; max-height: calc(100vh - 80px); overflow-y: auto; padding: 16px; border-radius: 6px; background: #ffffff }
+#uhub-nc-spot .ns-tag { display: inline-block; height: 18px; line-height: 18px; padding: 0 8px; border-radius: 9px; background: #ED7000; color: #ffffff; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase }
+#uhub-nc-spot strong { display: block; margin: 8px 24px 8px 0; font-size: 14px; font-weight: 700; line-height: 1.3 }
+#uhub-nc-spot ul { margin: 0 0 12px; padding: 0; list-style: none }
+#uhub-nc-spot li { position: relative; margin: 0 0 6px; padding: 0 0 0 14px }
+#uhub-nc-spot li::before { content: ""; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: #ED7000 }
+#uhub-nc-spot .ns-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+#uhub-nc-spot .ns-btn { appearance: none; min-height: 30px; padding: 0 12px; border: 1px solid var(--uhub-border, #dfe1e6); border-radius: 4px; background: #f4f5f7; color: #172b4d; font: inherit; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease }
+#uhub-nc-spot .ns-btn:hover { background: #ebecf0 }
+#uhub-nc-spot .ns-btn.ns-primary { background: var(--uhub-accent, #0052cc); border-color: var(--uhub-accent, #0052cc); color: #ffffff }
+#uhub-nc-spot .ns-btn.ns-primary:hover { background: var(--uhub-accent-hover, #0747a6) }
+#uhub-nc-spot .ns-x { appearance: none; position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #6b778c; font-size: 18px; line-height: 30px; cursor: pointer; transition: background-color 0.15s ease }
+#uhub-nc-spot .ns-x:hover { background: rgba(9, 30, 66, 0.08); color: #172b4d }
+#uhub-nc-spot button:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
+#uhub-nc-btn.ns-pulse { animation: ns-pulse 1.8s ease-out infinite }
+@keyframes ns-in { from { opacity: 0; transform: translateY(-6px) } }
+@keyframes ns-pulse { 0% { box-shadow: 0 0 0 0 rgba(237, 112, 0, 0.55) } 70%, 100% { box-shadow: 0 0 0 8px rgba(237, 112, 0, 0) } }
+@media (prefers-reduced-motion: reduce) { #uhub-nc-spot, #uhub-nc-btn.ns-pulse { animation: none } #uhub-nc-spot.ns-out { transition: none } }
+`);
+      const el = mk('div');
+      el.id = 'uhub-nc-spot';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', 'Novidade: central de notificações');
+      el.innerHTML = '<span class="ns-arrow"></span><div class="ns-body"><button type="button" class="ns-x" aria-label="Fechar">×</button><span class="ns-tag">Novo</span><strong>Central de notificações</strong><ul><li>Comentários, status, anexos e prazos reunidos aqui, do mais recente ao mais antigo.</li><li>Lido e não lido sincronizados entre as abas do Jira.</li><li>Clique numa notificação para ir direto à aba da issue.</li></ul><div class="ns-actions"><button type="button" class="ns-btn" data-a="ok">Entendi</button><button type="button" class="ns-btn ns-primary" data-a="open">Abrir a central</button></div></div>';
+      el.addEventListener('click', (ev) => {
+        const b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+        if (!b) return;
+        const open = b.getAttribute('data-a') === 'open';
+        ncSpotClose(true);
+        if (open) document.dispatchEvent(new CustomEvent('uhub-nc-toggle'));
+      });
+      document.body.appendChild(el);
+      ncSpotPlace();
+      const btn = gid('uhub-nc-btn');
+      if (btn) btn.classList.add('ns-pulse');
+      window.addEventListener('resize', ncSpotReflow);
+      document.addEventListener('keydown', ncSpotKey, true);
+      document.addEventListener('uhub-nc-toggle', ncSpotOnToggle);
+      ncSpotIv = setInterval(ncSpotPlace, 300);
+    } catch (e) { ncLog(e); }
   }
   // ---------- estado / status ----------
   function setStatus(text) {
@@ -2627,7 +3862,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (q1('.command-bar .aui-dropdown2-trigger[aria-expanded="true"], .command-bar .aui-dropdown2-active')) return true;
     if (q1('.jira-dialog.jira-dialog-open, .aui-dialog2[open], .aui-dialog2:not([aria-hidden="true"]):not(.hidden)')) return true;
     const a = document.activeElement;
-    if (a && a.closest && a.closest('.command-bar') && a.id !== 'uhub-notify-status') return true;
+    if (a && a.closest && a.closest('.command-bar') && !a.closest('#uhub-notify-status_container, #uhub-tools_container')) return true;
     return false;
   }
   function importFresh(node) {
@@ -2652,10 +3887,12 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     collect(curUl);
     collect(newUl);
     const ours = curUl.querySelector('#uhub-notify-status_container');
-    [...curUl.children].forEach((li) => { if (li !== ours) li.remove(); });
+    const tools = curUl.querySelector('#uhub-tools_container');
+    const keep = new Set([ours, tools].filter(Boolean));
+    [...curUl.children].forEach((li) => { if (!keep.has(li)) li.remove(); });
     [...newUl.children].forEach((li) => {
-      if (li.id === 'uhub-notify-status_container') return;
-      curUl.insertBefore(importFresh(li), ours || null);
+      if (li.id === 'uhub-notify-status_container' || li.id === 'uhub-tools_container') return;
+      curUl.insertBefore(importFresh(li), tools || ours || null);
     });
     menuIds.forEach((id) => {
       if (!id) return;
@@ -2676,7 +3913,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const freshDates = doc.querySelector('#datesmodule .mod-content');
     const curDates = q1('#datesmodule .mod-content');
     if (freshDates && curDates) curDates.replaceWith(importFresh(freshDates));
-    if (!gid('uhub-notify-status')) buildNotifyIndicator();
+    if (!gid('uhub-watch-btn')) buildToolbarActions();
     renderWaiting();
     return true;
   }
@@ -3195,11 +4432,27 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       let cur = {};
       try { cur = JSON.parse(GM_getValue(REMINDER_LAST_KEY, '{}')) || {}; } catch (e) { cur = {}; }
       if (cur.by !== tabId) return;
-      const { title, text } = reminderText(due);
-      sendSystemNotification(title, text, () => {
-        const first = [...unread.ids][0];
-        focusComment(first || null);
-      });
+      (async () => {
+        try {
+          const okList = [];
+          for (const v of due) {
+            const g = await notifGate(v.key);
+            if (g && g.ok) okList.push(v); else notifSkip(v.key, g && g.why);
+          }
+          if (!okList.length) return;
+          const { title, text } = reminderText(okList);
+          okList.forEach((v) => {
+            try {
+              const one = reminderText([v]);
+              ncAdd({ id: `reminder:${cur.at || Date.now()}:${v.key}`, key: v.key, title: one.title, kind: 'reminder', text: one.text });
+            } catch (e) { ncLog(e); }
+          });
+          sendSystemNotification(title, text, () => {
+            const first = [...unread.ids][0];
+            focusComment(first || null);
+          });
+        } catch (e) { notifLog(e); }
+      })();
     }, 400 + Math.floor(Math.random() * 300));
   }
   function startReminder() {
@@ -3229,9 +4482,19 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function notifyStatusChange(info) {
     markUnreadStatus();
+    const k = state.issueKey;
+    notifGate(k, { status: true }).then((g) => {
+      if (g && g.ok) notifyStatusChangeNow(info);
+      else notifSkip(k, g && g.why);
+    }).catch((e) => { notifLog(e); });
+  }
+  function notifyStatusChangeNow(info) {
     const key = state.issueKey;
     const who = info.by ? ` por ${info.by}` : '';
     showToast(`Status alterado para ${info.name}${who}`, 5000);
+    try {
+      ncAdd({ id: `status:${key}:${info.id || info.name}:${info.stamp}`, key, title: issueTitleForNotif() || key, kind: 'status', text: `Status: ${info.name}${who}` });
+    } catch (e) { ncLog(e); }
     if (!prefs.notifyEnabled) return;
     const focused = document.visibilityState === 'visible' && document.hasFocus();
     if (focused && !prefs.notifyWhenFocused) return;
@@ -3308,6 +4571,16 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function announceExtra(message, claimId, onclick) {
     markUnreadStatus();
+    const k = state.issueKey;
+    notifGate(k).then((g) => {
+      if (g && g.ok) announceExtraNow(message, claimId, onclick);
+      else notifSkip(k, g && g.why);
+    }).catch((e) => { notifLog(e); });
+  }
+  function announceExtraNow(message, claimId, onclick) {
+    try {
+      ncAdd({ id: String(claimId), key: state.issueKey, title: issueTitleForNotif() || state.issueKey, kind: 'extra', text: String(message) });
+    } catch (e) { ncLog(e); }
     showToast(message, 5000);
     if (!prefs.notifyEnabled) return;
     const focused = document.visibilityState === 'visible' && document.hasFocus();
@@ -4021,9 +5294,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     return { row, input };
   }
   function buildAutoRefreshSection() {
-    const wrap = mk('div');
-    wrap.className = 'sp-section';
-    wrap.innerHTML = '<div class="sp-section-title">Atualização e notificações</div>';
+    const frag = document.createDocumentFragment();
+    const newSec = (title) => {
+      const s = mk('div');
+      s.className = 'sp-section';
+      s.innerHTML = `<div class="sp-section-title">${title}</div>`;
+      frag.appendChild(s);
+      return s;
+    };
+    let wrap = newSec('Atualização');
     const auto1 = buildCheckboxRow('autoRefresh', 'Atualizar automaticamente');
     auto1.input.addEventListener('change', () => {
       savePref('autoRefresh', auto1.input.checked);
@@ -4074,13 +5353,18 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     interval.appendChild(interval.input);
     interval.appendChild(hint);
     wrap.appendChild(interval);
-    const n1 = buildCheckboxRow('notifyEnabled', 'Notificações do navegador para comentários novos');
+    wrap = newSec('Notificações');
+    const n1 = buildCheckboxRow('notifyEnabled', 'Avisos do sistema (todas as issues)');
     n1.input.addEventListener('change', () => {
       savePref('notifyEnabled', n1.input.checked);
       n2.input.disabled = !prefs.notifyEnabled;
     });
     wrap.appendChild(n1.row);
-    const n2 = buildCheckboxRow('notifyWhenFocused', 'Notificar também com a aba em foco');
+    const n1Hint = mk('div');
+    n1Hint.className = 'sp-hint';
+    n1Hint.textContent = 'Desligado: sem avisos do sistema nem lembretes, em todas as issues. A central de notificações continua recebendo comentários, status, anexos e datas.';
+    wrap.appendChild(n1Hint);
+    const n2 = buildCheckboxRow('notifyWhenFocused', 'Avisar também com a aba em foco');
     n2.input.disabled = !prefs.notifyEnabled;
     n2.input.addEventListener('change', () => savePref('notifyWhenFocused', n2.input.checked));
     wrap.appendChild(n2.row);
@@ -4089,7 +5373,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       nAuto.className = 'sp-field';
       const nLbl = mk('label');
       const nLblText = mk('span');
-      nLblText.textContent = 'Fechar outras notificações após';
+      nLblText.textContent = 'Fechar avisos sozinhos após';
       const nVal = mk('span');
       nVal.className = 'sp-val';
       nVal.textContent = `${prefs.notifyAutoSec}s`;
@@ -4110,12 +5394,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       });
       const nHint = mk('div');
       nHint.className = 'sp-hint';
-      nHint.textContent = 'Vale para status, anexos, prazos e lembretes (padrão 30s). Comentários novos esperam você dispensar, conforme a configuração de notificações do seu sistema.';
+      nHint.textContent = 'Avisos de status, anexo, prazo e lembrete somem depois desse tempo (padrão 30s). Avisos de comentário novo ficam até você dispensar.';
       nAuto.appendChild(nLbl);
       nAuto.appendChild(nAuto.input);
       nAuto.appendChild(nHint);
       wrap.appendChild(nAuto);
     } catch (e) { console.warn('[Jira layout] ajuste de notificações:', e); }
+    frag.appendChild(buildNotifyStatusSection());
+    wrap = newSec('Lembretes');
     const r1 = buildCheckboxRow('reminderEnabled', 'Lembrete de não lidos (repete até você ler)');
     r1.input.addEventListener('change', () => {
       savePref('reminderEnabled', r1.input.checked);
@@ -4148,12 +5434,12 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     });
     const rHint = mk('div');
     rHint.className = 'sp-hint';
-    rHint.textContent = 'Uma notificação-resumo com todas as issues pendentes abertas em abas. Precisa das notificações ligadas.';
+    rHint.textContent = 'Um aviso-resumo das issues com comentário ou status não lido, só as não aprovadas em que você é responsável, solicitante ou seguidor. Precisa dos avisos do sistema ligados.';
     rInterval.appendChild(rLbl);
     rInterval.appendChild(rInterval.input);
     rInterval.appendChild(rHint);
     wrap.appendChild(rInterval);
-    const d1 = buildCheckboxRow('dueReminder', 'Lembrete de prazo (véspera, dia e se vencer sem concluir)');
+    const d1 = buildCheckboxRow('dueReminder', 'Lembrete de prazo');
     d1.input.disabled = !prefs.notifyEnabled;
     d1.input.addEventListener('change', () => {
       savePref('dueReminder', d1.input.checked);
@@ -4187,27 +5473,20 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     });
     const dHint = mk('div');
     dHint.className = 'sp-hint';
-    dHint.textContent = 'Vale para as issues Internal Review que você abriu. Funciona com qualquer issue do Jira aberta numa aba; não avisa se o prazo mudou ou a issue foi concluída.';
+    dHint.textContent = 'Avisa na véspera, no dia e uma vez se vencer sem concluir. Vale para as issues Internal Review que você abriu e em que é responsável, solicitante ou seguidor. Para de avisar se o prazo mudar ou a issue for aprovada.';
     dHour.appendChild(dLbl);
     dHour.appendChild(dHour.input);
     dHour.appendChild(dHint);
     wrap.appendChild(dHour);
-    const sc = buildCheckboxRow('sendCheck', 'Conferir o comentário antes de enviar (anexo não citado, @ sem marcar, comentário novo)');
-    sc.input.addEventListener('change', () => savePref('sendCheck', sc.input.checked));
-    wrap.appendChild(sc.row);
-    const test = mk('button');
-    test.className = 'sp-reset';
-    test.textContent = 'Testar notificação';
-    test.addEventListener('click', () => {
-      toggleSettingsPanel(false);
-      runNotificationTest();
-    });
-    wrap.appendChild(test);
-    const status = mk('div');
-    status.id = 'uhub-auto-status';
-    status.className = 'sp-hint sp-status';
-    status.textContent = auto.status;
-    wrap.appendChild(status);
+    return frag;
+  }
+  function buildNotifyStatusSection() {
+    const wrap = mk('div');
+    wrap.className = 'sp-section';
+    wrap.innerHTML = '<div class="sp-section-title">Estado das notificações</div>';
+    const box = mk('div');
+    box.id = 'uhub-notify-status-box';
+    wrap.appendChild(box);
     return wrap;
   }
   function syncPrefInputs() {
@@ -4251,17 +5530,640 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     panel.querySelectorAll('.sp-choice').forEach(syncChoiceField);
     syncAllResetButtons();
   }
-  // Indicador de notificacoes na .aui-toolbar2-primary Mostra num relance se a verificacao automatica esta
-  // rodando e se as notificacoes estao ligadas e com entrega confirmada: verde = tudo ativo e entrega
-  // confirmada pelo teste amarelo = ativo, mas a entrega ainda nao foi testada/confirmada vermelho = problema
-  // (sessao expirada, falha de conexao, bloqueio) cinza = notificacoes ou verificacao automatica desligadas
-  // Nenhum site/script consegue ler se o Windows/macOS esta bloqueando as notificacoes do Chrome; por isso a
-  // "entrega" e confirmada pelo usuario no teste (e vale por 30 dias).
+  // Estado das notificacoes (secao nos Ajustes): mostra se a verificacao automatica esta rodando e se as notificacoes estao ligadas e com entrega confirmada: verde = tudo ativo e confirmado pelo teste, amarelo = ativo mas ainda nao testado, vermelho = problema (sessao expirada, falha de conexao, bloqueio), cinza = notificacoes ou verificacao automatica desligadas. Nenhum site/script consegue ler se o Windows/macOS esta bloqueando as notificacoes do Chrome; por isso a "entrega" e confirmada pelo usuario no teste (e vale por 30 dias).
   const NOTIFY_CONFIRM_KEY = 'notifyConfirmedAt';
   const NOTIFY_CONFIRM_TTL = 30 * 24 * 3600 * 1000;
-  // Ligado: sino preenchido (verde via CSS). Desligado: contorno riscado (cinza).
-  const ICON_BELL_ON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6.5 6.5 0 0 0-6.5 6.5c0 6-2.6 8-3 8.3a.8.8 0 0 0 .5 1.45h18a.8.8 0 0 0 .5-1.45c-.4-.3-3-2.3-3-8.3A6.5 6.5 0 0 0 12 2.5Z" fill="currentColor"/><path d="M9.8 20.5a2.4 2.4 0 0 0 4.4 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
-  const ICON_BELL_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"></path><path d="M18.63 13A17.9 17.9 0 0 1 18 8"></path><path d="M6.26 6.26A5.9 5.9 0 0 0 6 8c0 7-3 9-3 9h14"></path><path d="M18 8a6 6 0 0 0-9.33-5"></path><path d="M2 2l20 20"></path></svg>';
+  // Botoes da toolbar: icone de 16px em contorno (mesmo padrao dos icones do Jira) + texto. Acompanhar = olho; Lembrete = despertador.
+  const ICON_WATCH = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.3-4.5 6.5-4.5S14.5 8 14.5 8s-2.3 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2.1"/></svg>';
+  const ICON_REMIND = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8.8" r="5"/><path d="M8 6.3v2.7l1.7 1"/><path d="M2.4 3.3 4.6 1.8M13.6 3.3 11.4 1.8"/></svg>';
+  const ICON_MUTE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.6a4 4 0 0 1 8 0v2.9l1.2 2H2.8L4 9.5Z"/><path d="M6.5 13.4a1.6 1.6 0 0 0 3 0"/><path d="M2.3 2.3l11.4 11.4"/></svg>';
+  const watchState = { on: null, err: false, busy: false };
+  async function watchFetch() {
+    const key = state.issueKey || getIssueKey();
+    if (!key) return;
+    try {
+      const res = await fetch(`${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(key)}/watchers`, {
+        credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      watchState.on = !!(j && j.isWatching);
+      watchState.err = false;
+    } catch (e) {
+      watchState.err = true;
+      notifLog(e);
+    } finally {
+      syncToolbarActions();
+    }
+  }
+  // Le o estado do controle nativo de acompanhar do Jira (#watching-toggle); devolve null se nao der para saber
+  function watchNativeState() {
+    try {
+      const el = gid('watching-toggle');
+      if (!el) return null;
+      const inner = (el.querySelector && el.querySelector('input[type="checkbox"], aui-toggle')) || null;
+      if (typeof el.checked === 'boolean') return el.checked;
+      if (inner && typeof inner.checked === 'boolean') return inner.checked;
+      for (const t of [el, inner]) {
+        if (!t) continue;
+        for (const a of ['aria-checked', 'aria-pressed']) {
+          const v = t.getAttribute(a);
+          if (v === 'true') return true;
+          if (v === 'false') return false;
+        }
+        if (t.hasAttribute('checked')) return true;
+        if (/\b(watch-state-on|watching)\b/i.test(String(t.className || ''))) return true;
+      }
+      return null;
+    } catch (e) { notifLog(e); return null; }
+  }
+  function watchEffective() {
+    const n = watchNativeState();
+    return n === null ? watchState.on : n;
+  }
+  async function onWatchClick(ev) {
+    try {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (watchState.busy) return;
+      const nativeEl = gid('watching-toggle');
+      if (nativeEl && watchNativeState() !== null) {
+        const target = (nativeEl.querySelector && nativeEl.querySelector('input[type="checkbox"]')) || nativeEl;
+        watchState.busy = true;
+        target.click();
+        setTimeout(() => { watchState.busy = false; syncToolbarActions(); watchFetch(); }, 900);
+        return;
+      }
+      const key = state.issueKey || getIssueKey();
+      const me = currentUser();
+      if (!key || !me) { showToast('Não foi possível identificar a issue ou o usuário', 4000); return; }
+      if (watchState.on === null) {
+        await watchFetch();
+        if (watchState.on === null) showToast('Não foi possível ler se você acompanha esta issue', 4000);
+        return;
+      }
+      watchState.busy = true;
+      const want = !watchState.on;
+      try {
+        const base = `${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(key)}/watchers`;
+        const res = want
+          ? await fetch(base, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Atlassian-Token': 'no-check' }, body: JSON.stringify(me) })
+          : await fetch(`${base}?username=${encodeURIComponent(me)}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-Atlassian-Token': 'no-check' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        watchState.on = want;
+        notifElig.delete(String(key).toUpperCase());
+        showToast(want ? 'Você está acompanhando esta issue' : 'Você deixou de acompanhar esta issue', 2600);
+      } catch (e) {
+        notifLog(e);
+        showToast(`Não foi possível ${want ? 'acompanhar' : 'deixar de acompanhar'} a issue: ${(e && e.message) || e}`, 5000);
+      } finally {
+        watchState.busy = false;
+        syncToolbarActions();
+      }
+    } catch (e) { notifLog(e); }
+  }
+  function onRemindClick(ev) {
+    try {
+      ev.preventDefault();
+      ev.stopPropagation();
+      toggleNotifyPopover();
+    } catch (e) { notifLog(e); }
+  }
+  function onMuteClick(ev) {
+    try {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const key = state.issueKey || getIssueKey();
+      if (!key) { showToast('Não foi possível identificar a issue', 3000); return; }
+      const on = !notifIsMuted(key);
+      notifSetMuted(key, on);
+      showToast(on ? 'Issue silenciada. Seus lembretes continuam' : 'Notificações desta issue reativadas', 2600);
+      syncToolbarActions();
+    } catch (e) { notifLog(e); }
+  }
+  // Compartilhar: os botoes nativos de opsbar-jira.issue.tools vao para um menu no icone de compartilhar. Sao MOVIDOS (nao copiados): tudo do Jira continua funcionando. Se o Jira redesenhar o grupo, o novo entra no menu; ao desligar o layout, volta ao lugar.
+  const ICON_SHARE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.5" r="1.8"/><circle cx="4" cy="8" r="1.8"/><circle cx="12" cy="12.5" r="1.8"/><path d="M5.6 7.1l4.8-2.7M5.6 8.9l4.8 2.7"/></svg>';
+  const TOOLS_ID = 'opsbar-jira.issue.tools';
+  let toolsAnchor = null;
+  function toolsPop() {
+    let p = gid('uhub-tools-pop');
+    if (!p) {
+      p = mk('div');
+      p.id = 'uhub-tools-pop';
+      p.setAttribute('role', 'menu');
+      p.setAttribute('aria-label', 'Compartilhar e exportar');
+    }
+    const host = q1('header#stalker .command-bar') || document.body;
+    if (p.parentElement !== host) host.appendChild(p);
+    return p;
+  }
+  // Itens do menu Compartilhar: o rotulo visivel (.trigger-label/.dropdown-text) vazio recebe texto. O <p class="assistive"> do Jira e escondido e nao conta como rotulo.
+  function toolsLabel(group) {
+    group.querySelectorAll('a.aui-button, button.aui-button').forEach((b) => {
+      const lb = b.querySelector('.trigger-label, .dropdown-text');
+      if (lb && cleanText(lb.textContent)) return;
+      if (!lb && b.querySelector('.uhub-tools-lbl')) return;
+      const as = b.querySelector('.assistive');
+      const raw = (as && cleanText(as.textContent)) || b.getAttribute('aria-label') || b.getAttribute('title') || b.getAttribute('original-title') || '';
+      const txt = /share/i.test(b.id || '') ? 'Compartilhar' : (raw.replace(/\s*\(.*$/, '').replace(/\s+este item$/i, '').trim() || 'Opção');
+      if (lb) { lb.textContent = txt; lb.dataset.uhubLbl = '1'; return; }
+      const s = mk('span');
+      s.className = 'uhub-tools-lbl';
+      s.textContent = txt;
+      b.appendChild(s);
+    });
+  }
+  function ensureToolsMenu() {
+    try {
+      const btn = gid('uhub-tools-btn');
+      if (!btn || !document.documentElement.classList.contains('uhub-wide')) return;
+      const pop = toolsPop();
+      const all = Array.from(document.querySelectorAll(`[id="${TOOLS_ID}"]`));
+      const fresh = all.find((g) => !pop.contains(g));
+      if (fresh) {
+        if (toolsAnchor) toolsAnchor.remove();
+        toolsAnchor = document.createComment('uhub-tools-anchor');
+        fresh.before(toolsAnchor);
+        all.forEach((g) => { if (g !== fresh) g.remove(); });
+        fresh.classList.add('uhub-tools-group');
+        pop.appendChild(fresh);
+      }
+      const grp = pop.querySelector('.uhub-tools-group');
+      if (grp) toolsLabel(grp);
+      const has = !!pop.querySelector('.uhub-tools-group .aui-button');
+      const li = btn.parentElement;
+      if (li && li.hidden !== !has) li.hidden = !has;
+    } catch (e) { notifLog(e); }
+  }
+  function placeToolsPop() {
+    const btn = gid('uhub-tools-btn');
+    const pop = gid('uhub-tools-pop');
+    if (!btn || !pop) return;
+    const r = btn.getBoundingClientRect();
+    const w = pop.offsetWidth || 220;
+    const top = Math.round(r.bottom + 6);
+    const left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8)));
+    pop.style.top = `${top}px`;
+    pop.style.left = `${left}px`;
+    // Se algum ancestral da toolbar deslocar o position:fixed, corrige pela diferenca medida
+    const pr = pop.getBoundingClientRect();
+    if (Math.abs(pr.top - top) > 1 || Math.abs(pr.left - left) > 1) {
+      pop.style.top = `${Math.round(2 * top - pr.top)}px`;
+      pop.style.left = `${Math.round(2 * left - pr.left)}px`;
+    }
+  }
+  function toggleToolsPop(force) {
+    try {
+      const pop = gid('uhub-tools-pop');
+      const btn = gid('uhub-tools-btn');
+      const open = force !== undefined ? force : !(pop && pop.classList.contains('uhub-open'));
+      if (open) { ensureToolsMenu(); toggleNotifyPopover(false); toggleSettingsPanel(false); toggleMetaPopover(false); }
+      if (!open && pop) {
+        pop.querySelectorAll('[aria-controls]').forEach((t) => {
+          const d = gid(t.getAttribute('aria-controls'));
+          if (d && d.hasAttribute('open')) { try { d.open = false; } catch (e) { d.removeAttribute('open'); } }
+        });
+      }
+      if (pop) pop.classList.toggle('uhub-open', open);
+      if (open) placeToolsPop();
+      if (btn) { btn.classList.toggle('active', open); btn.setAttribute('aria-expanded', String(open)); }
+    } catch (e) { notifLog(e); }
+  }
+  function onToolsClick(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    toggleToolsPop();
+  }
+  function restoreToolsMenu() {
+    try {
+      toggleToolsPop(false);
+      const pop = gid('uhub-tools-pop');
+      const g = pop && pop.querySelector('.uhub-tools-group');
+      if (g) {
+        g.classList.remove('uhub-tools-group');
+        g.querySelectorAll('.uhub-tools-lbl').forEach((s) => s.remove());
+        g.querySelectorAll('[data-uhub-lbl]').forEach((s) => { s.textContent = ''; delete s.dataset.uhubLbl; });
+        if (toolsAnchor && toolsAnchor.isConnected) toolsAnchor.before(g);
+        else { const sec = q1('header#stalker .aui-toolbar2-secondary'); if (sec) sec.prepend(g); else g.remove(); }
+      }
+      if (toolsAnchor) toolsAnchor.remove();
+      toolsAnchor = null;
+    } catch (e) { notifLog(e); }
+  }
+
+  // Command-bar com a mesma largura e bordas de #uhub-review-meta: primeiro botao na borda esquerda da faixa, ultimo terminando na borda direita. Sem a faixa na tela, volta ao normal.
+  // Toolbar em 2 linhas: soma a largura de todos os botoes visiveis (nao muda com a quebra, entao nao ha vai-e-volta) e compara com o espaco da linha
+  function cbSplit(ops, avail) {
+    const root = document.documentElement;
+    let on = false;
+    try {
+      const inner = ops.querySelector('.aui-toolbar2-inner');
+      if (root.classList.contains('uhub-wide') && inner) {
+        const W = avail || inner.clientWidth;
+        const gap = parseFloat(getComputedStyle(inner).columnGap) || 0;
+        let sum = 0;
+        let n = 0;
+        ops.querySelectorAll('.aui-button').forEach((b) => {
+          const w = b.getBoundingClientRect().width;
+          if (!w) return;
+          sum += w;
+          n += 1;
+        });
+        on = n > 1 && W > 0 && sum + gap * (n - 1) > W + 0.5;
+      }
+      if (root.classList.contains('uhub-tb-split') !== on) root.classList.toggle('uhub-tb-split', on);
+    } catch (e) { notifLog(e); }
+    return on;
+  }
+  // Cabecalho da issue (trilha e titulo) com a mesma largura e bordas de #uhub-review-meta; sem a faixa, volta ao normal
+  function alignPageHeader(r) {
+    try {
+      const ph = q1('header#stalker .aui-page-header');
+      if (!ph) return;
+      const S = ph.style;
+      if (!r || !r.width) {
+        if (S.width) ['width', 'margin-left', 'margin-right', 'box-sizing'].forEach((p) => S.removeProperty(p));
+        return;
+      }
+      const h = ph.getBoundingClientRect();
+      const fx = (v) => `${Math.round(v * 100) / 100}px`;
+      const mN = (parseFloat(getComputedStyle(ph).marginLeft) || 0) + (r.left - h.left);
+      // So regrava com diferenca real (>= 0,5px), como na toolbar
+      const dW = S.width ? Math.abs((parseFloat(S.width) || 0) - r.width) : Infinity;
+      const dM = S.marginLeft ? Math.abs((parseFloat(S.marginLeft) || 0) - mN) : Infinity;
+      if (S.boxSizing !== 'border-box') S.setProperty('box-sizing', 'border-box', 'important');
+      if (dW >= 0.5) S.setProperty('width', fx(r.width), 'important');
+      if (dM >= 0.5) S.setProperty('margin-left', fx(mN), 'important');
+      if (S.marginRight !== '0px') S.setProperty('margin-right', '0px', 'important');
+    } catch (e) { notifLog(e); }
+  }
+
+
+  // Seta do Lembrar = seta nativa do "Mais". Ela nao fica no ::after do botao (a 6.55.13 nao achava): procura em ::before/::after do botao e de cada filho o pseudo-elemento que desenha algo e copia o estilo inteiro para o Lembrar, no mesmo lado. Sem fonte, usa a seta propria
+  const REMIND_ARROW_PROPS = ['content', 'display', 'position', 'top', 'right', 'bottom', 'left', 'width', 'height', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'font-family', 'font-size', 'font-style', 'font-weight', 'font-variant', 'line-height', 'vertical-align', 'text-indent', 'text-rendering', '-webkit-font-smoothing', 'color', 'opacity', 'background-color', 'background-image', 'background-position', 'background-size', 'background-repeat', '-webkit-mask-image', '-webkit-mask-position', '-webkit-mask-size', '-webkit-mask-repeat', 'mask-image', 'mask-position', 'mask-size', 'mask-repeat', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'transform', 'flex-grow', 'flex-shrink', 'flex-basis'];
+  const REMIND_OWN_ARROW = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\'%3E%3Cpath d=\'M8.292 10.293a1.009 1.009 0 0 0 0 1.419l2.939 2.965c.218.215.5.322.779.322s.556-.107.769-.322l2.93-2.955a1.01 1.01 0 0 0 0-1.419.987.987 0 0 0-1.406 0l-2.298 2.317-2.307-2.327a.99.99 0 0 0-1.406 0z\'/%3E%3C/svg%3E") center / 16px 16px no-repeat';
+  function arrowSource(btn) {
+    const els = [btn, ...btn.querySelectorAll('*')];
+    for (const el of els) {
+      for (const pe of ['::after', '::before']) {
+        const cs = getComputedStyle(el, pe);
+        const c = cs.content;
+        if (cs.display === 'none' || !c || c === 'none' || c === 'normal') continue;
+        const drawsNothing = (c === '""' || c === "''") && cs.backgroundImage === 'none'
+          && (cs.getPropertyValue('-webkit-mask-image') || 'none') === 'none'
+          && !['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs[`border${s}Width`]) > 0);
+        if (drawsNothing) continue;
+        return { el, pe, cs };
+      }
+    }
+    return null;
+  }
+  function remindArrowSync() {
+    try {
+      const more = gid('opsbar-operations_more');
+      const rb = gid('uhub-remind-btn');
+      if (!more || !rb || !more.getClientRects().length) return;
+      const src = arrowSource(more);
+      const cb = getComputedStyle(more);
+      const P = '!important';
+      const pos = cb.position === 'static' ? 'relative' : cb.position;
+      let css = `html.uhub-wide header#stalker #uhub-remind-btn { position: ${pos} ${P}; padding-left: ${cb.paddingLeft} ${P}; padding-right: ${cb.paddingRight} ${P} }`;
+      if (src) {
+        // left/bottom NAO sao copiados: o navegador devolve o left ja convertido para a largura do Mais (45px) e, com left e right juntos, vale o left; a seta caia em cima do texto. Presa so pela direita, como no Mais
+        const decl = REMIND_ARROW_PROPS.filter((p) => p !== 'left' && p !== 'bottom').map((p) => { const v = src.cs.getPropertyValue(p); return v ? `${p}: ${v} ${P}` : ''; }).filter(Boolean).join('; ');
+        css += `\nhtml.uhub-wide header#stalker #uhub-remind-btn${src.pe} { ${decl}; left: auto ${P}; bottom: auto ${P} }`;
+      } else {
+        css += `\nhtml.uhub-wide header#stalker #uhub-remind-btn::after { content: "" ${P}; display: inline-block ${P}; width: 16px; height: 16px; margin: 0 0 0 4px; vertical-align: -3px; background-color: currentColor; -webkit-mask: ${REMIND_OWN_ARROW}; mask: ${REMIND_OWN_ARROW} }`;
+      }
+      remindArrowSync.info = {
+        src: src ? `${src.el === more ? 'botao' : (src.el.className || src.el.tagName.toLowerCase())}${src.pe}` : 'propria',
+        pos: src ? src.cs.position : '',
+        padL: cb.paddingLeft,
+        padR: cb.paddingRight,
+      };
+      let st = gid('uhub-remind-arrow-css');
+      if (!st) { st = mk('style'); st.id = 'uhub-remind-arrow-css'; (document.head || document.documentElement).appendChild(st); }
+      if (st.textContent !== css) st.textContent = css;
+    } catch (e) { notifLog(e); }
+  }
+  function alignCommandBar() {
+    try {
+      remindArrowSync();
+      const ops = q1('header#stalker .command-bar .ops-menus.aui-toolbar2');
+      if (!ops) return;
+      const S = ops.style;
+      const rm = gid('uhub-review-meta');
+      const r = rm && rm.isConnected ? rm.getBoundingClientRect() : null;
+      const wide = document.documentElement.classList.contains('uhub-wide');
+      alignPageHeader(wide ? r : null);
+      if (!r || !r.width || !wide) {
+        if (S.width) ['width', 'margin-left', 'margin-right'].forEach((p) => S.removeProperty(p));
+        cbSplit(ops, 0);
+        return;
+      }
+      // Decide a divisao antes de medir os botoes: as medidas abaixo ja refletem o layout final
+      const split = cbSplit(ops, r.width);
+      const o = ops.getBoundingClientRect();
+      // Recuo real entre a caixa e o primeiro/ultimo botao visivel (padding, margem ou pseudo-elemento do AUI): e descontado para os botoes, e nao a caixa, encostarem nas bordas da faixa
+      let minL = Infinity;
+      let maxR = -Infinity;
+      ops.querySelectorAll('.aui-button').forEach((b) => {
+        const br = b.getBoundingClientRect();
+        if (!br.width || !br.height) return;
+        if (br.left < minL) minL = br.left;
+        if (br.right > maxR) maxR = br.right;
+      });
+      const padL = Number.isFinite(minL) ? minL - o.left : 0;
+      // Em 2 linhas o ultimo botao nao encosta na borda direita: o recuo nao vale (evita a caixa crescer sozinha)
+      const padR = (Number.isFinite(maxR) && !split) ? o.right - maxR : 0;
+      const fx = (v) => `${Math.round(v * 100) / 100}px`;
+      const mN = (parseFloat(getComputedStyle(ops).marginLeft) || 0) + (r.left - padL - o.left);
+      const wN = r.width + padL + padR;
+      // So regrava com diferenca real (>= 0,5px): evita o grupo da direita "tremer" por fracoes de pixel
+      const dW = S.width ? Math.abs((parseFloat(S.width) || 0) - wN) : Infinity;
+      const dM = S.marginLeft ? Math.abs((parseFloat(S.marginLeft) || 0) - mN) : Infinity;
+      if (dW >= 0.5) S.setProperty('width', fx(wN), 'important');
+      if (dM >= 0.5) S.setProperty('margin-left', fx(mN), 'important');
+
+      if (S.marginRight !== '0px') S.setProperty('margin-right', '0px', 'important');
+      if (Number.isFinite(minL) && gid('uhub-mute-btn')) document.documentElement.classList.add('uhub-cb-ready');
+    } catch (e) { notifLog(e); }
+  }
+  const cbAlign = { ro: null, rm: null, raf: 0 };
+  // Titulo: guarda a altura antes do Jira abrir o campo (clique ou Enter/Espaco). O campo tem 1 linha so; com a altura reservada, um titulo de 2 linhas nao encolhe ao editar
+  function sumFreeze(ev) {
+    try {
+      if (!document.documentElement.classList.contains('uhub-wide')) return;
+      if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+      const t = ev.target;
+      const sv = t && t.closest ? t.closest('header#stalker #summary-val.inactive') : null;
+      if (!sv) return;
+      const h = sv.getBoundingClientRect().height;
+      if (h) sv.style.setProperty('--uhub-sum-h', `${Math.round(h * 2) / 2}px`);
+    } catch (e) { notifLog(e); }
+  }
+  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, sumFreeze, true));
+  // Comentarios: mede margem do #activitymodule e espacamento da coluna quando a toolbar fica pronta (antes dos 7s) e mantem esses valores
+  (() => {
+    const t0 = performance.now();
+    const step = () => {
+      try {
+        const root = document.documentElement;
+        const sc = gid('uhub-sidebar-scroll');
+        const am = sc && sc.querySelector(':scope > #activitymodule');
+        if (sc && am && root.classList.contains('uhub-cb-ready') && !root.classList.contains('uhub-cstack') && !sc.hasAttribute('data-uhub-pin')) {
+          const mt = getComputedStyle(am).marginTop;
+          const pt = getComputedStyle(sc).paddingTop;
+          root.style.setProperty('--uhub-act-mt', mt);
+          root.style.setProperty('--uhub-scr-pt', pt);
+          sc.setAttribute('data-uhub-pin', '');
+
+          return;
+        }
+      } catch (e) { notifLog(e); return; }
+      if (performance.now() - t0 < 6000) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  })();
+  // Topbar: o conteudo fica invisivel (o fundo azul aparece normal) ate parar de se reorganizar (compactacao automatica, itens que o Jira manda para "Mais"). Pronto = 500ms sem mudanca depois do HTML carregado; no maximo 2,5s
+  (() => {
+    try {
+      GM_addStyle('html:not(.uhub-hdr-ready):not(.uhub-layout-off) #header .aui-header-inner { visibility: hidden; animation: uhub-hdr-show 0s linear 2.5s forwards } @keyframes uhub-hdr-show { to { visibility: visible } }');
+      const t0 = performance.now();
+      let last = '';
+      let since = 0;
+      const sig = () => {
+        const p = q1('#header .aui-header-primary > .aui-nav');
+        const s = q1('#header .aui-header-secondary');
+        if (!p || !s) return '';
+        const a = p.getBoundingClientRect();
+        const b = s.getBoundingClientRect();
+        const hdr = (document.documentElement.className.match(/uhub-hdr-\d/g) || []).join(',');
+        return `${Math.round(a.left)}|${Math.round(a.width)}|${Math.round(b.left)}|${Math.round(b.width)}|${hdr}`;
+      };
+      const done = (why) => {
+        document.documentElement.classList.add('uhub-hdr-ready');
+
+      };
+      const step = (now) => {
+        try {
+          if (now - t0 > 2500) { done('limite'); return; }
+          const s = sig();
+          if (s !== last) { last = s; since = now; } else if (s && document.readyState !== 'loading' && now - since >= 500) { done('estavel'); return; }
+        } catch (e) { notifLog(e); done('erro'); return; }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    } catch (e) { notifLog(e); }
+  })();
+  // Diagnostico (ls): o Chrome avisa cada deslocamento de layout que nao veio de clique/tecla, com o elemento que se moveu e de onde para onde. Registra ate 40 por pagina
+  (() => {
+    try {
+      if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) return;
+      const sel = (n) => {
+        const parts = [];
+        let el = n && n.nodeType === 1 ? n : (n && n.parentElement);
+        for (let i = 0; el && i < 3; i += 1, el = el.parentElement) {
+          parts.unshift(el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.classList.length ? '.' + Array.from(el.classList).slice(0, 2).join('.') : ''}`);
+          if (el.id) break;
+        }
+        return parts.join('>') || '?';
+      };
+      const rc = (r) => `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+      let count = 0;
+      new PerformanceObserver((list) => {
+        try {
+          list.getEntries().forEach((e) => {
+            if (e.hadRecentInput || count >= 40 || !document.documentElement.classList.contains('uhub-wide')) return;
+            // Para cada elemento que se moveu: o container e os 3 irmaos logo acima, com a altura atual (mostra o que cresceu e empurrou)
+            const above = (n) => {
+              try {
+                const el = n && n.nodeType === 1 ? n : (n && n.parentElement);
+                if (!el) return '';
+                const sibs = [];
+                let p = el.previousElementSibling;
+                for (let i = 0; p && i < 3; i += 1, p = p.previousElementSibling) sibs.push(`${sel(p)}:${Math.round(p.getBoundingClientRect().height)}`);
+                const pa = el.parentElement;
+                const sp = pa ? ` | pad ${getComputedStyle(pa).paddingTop} | mt ${getComputedStyle(el).marginTop} | before ${getComputedStyle(pa, '::before').height}` : '';
+                return ` [em ${sel(pa)} | acima: ${sibs.join(', ') || '-'}${sp}]`;
+              } catch (err) { return ''; }
+            };
+            const src = (e.sources || []).slice(0, 4).map((s) => `${sel(s.node)} ${rc(s.previousRect)} -> ${rc(s.currentRect)}${above(s.node)}`);
+            if (!src.length) return;
+            count += 1;
+            diag({ kind: 'ls', ms: Math.round(e.startTime), v: Math.round(e.value * 10000) / 10000, src });
+          });
+        } catch (err) { notifLog(err); }
+      }).observe({ type: 'layout-shift', buffered: true });
+    } catch (e) { notifLog(e); }
+  })();
+  // Carregamento: o Jira foca o link do projeto na trilha (fica destacado e mostrava os copiar). Enquanto voce nao clicou nem digitou, esse foco automatico e desfeito
+  (() => {
+    let touched = false;
+    const mark = () => { touched = true; };
+    document.addEventListener('pointerdown', mark, true);
+    document.addEventListener('keydown', mark, true);
+    const drop = (el) => { try { if (!touched && el && el.closest && el.closest('header#stalker .aui-nav-breadcrumbs')) el.blur(); } catch (e) { notifLog(e); } };
+    document.addEventListener('focusin', (ev) => drop(ev.target), true);
+    [0, 300, 1000, 2500].forEach((ms) => setTimeout(() => drop(document.activeElement), ms));
+  })();
+
+  // Popup "Compartilhar este item": o Jira calcula a posicao pelo botao, que fica dentro do menu Compartilhar (fixo) ou ja escondido quando o menu fecha; ai a conta da 0,0 (canto superior esquerdo). Aqui ele e preso logo abaixo do botao visivel (Compartilhar no menu ou, se o menu fechou, o botao do menu), dentro da tela
+  const SHARE_POP_ID = 'inline-dialog-share-entity-popup-viewissue';
+  const sharePop = { mo: null, el: null, raf: 0 };
+  function sharePopAnchor() {
+    const vis = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return (r.width && r.height) ? r : null; };
+    return vis(q1(`#jira-share-trigger, .share-trigger, [aria-controls="${SHARE_POP_ID}"]`)) || vis(gid('uhub-tools-btn'));
+  }
+  function placeSharePop() {
+    try {
+      const el = gid(SHARE_POP_ID);
+      if (!el || !document.documentElement.classList.contains('uhub-wide')) return;
+      if (getComputedStyle(el).display === 'none') return;
+      const a = sharePopAnchor();
+      if (!a) return;
+      const vw = document.documentElement.clientWidth;
+      const vh = window.innerHeight;
+      const w = el.offsetWidth || 320;
+      const h = el.offsetHeight || 0;
+      const left = Math.round(Math.max(8, Math.min(a.left, vw - w - 8)));
+      let top = Math.round(a.bottom + 6);
+      if (h && top + h > vh - 8 && a.top - h - 6 >= 8) top = Math.round(a.top - h - 6);
+      const S = el.style;
+      // So regrava o que mudou: o observador abaixo nao entra em ciclo com as proprias mudancas
+      const set = (p, v) => { if (S.getPropertyValue(p) !== v || S.getPropertyPriority(p) !== 'important') S.setProperty(p, v, 'important'); };
+      set('position', 'fixed');
+      set('top', `${top}px`);
+      set('left', `${left}px`);
+      set('right', 'auto');
+      set('bottom', 'auto');
+    } catch (e) { notifLog(e); }
+  }
+  function sharePopKick() {
+    if (sharePop.raf) return;
+    sharePop.raf = requestAnimationFrame(() => { sharePop.raf = 0; placeSharePop(); });
+  }
+  function sharePopWatch() {
+    try {
+      const el = gid(SHARE_POP_ID);
+      if (el && el !== sharePop.el && typeof MutationObserver === 'function') {
+        if (sharePop.mo) sharePop.mo.disconnect();
+        sharePop.el = el;
+        sharePop.mo = new MutationObserver(sharePopKick);
+        sharePop.mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'aria-hidden', 'open'] });
+      }
+      sharePopKick();
+    } catch (e) { notifLog(e); }
+  }
+  // O Jira cria o popup no primeiro clique: algumas tentativas curtas ate ele existir
+  document.addEventListener('click', (ev) => {
+    try {
+      const t = ev.target;
+      if (!t || !t.closest || !t.closest(`#jira-share-trigger, .share-trigger, [aria-controls="${SHARE_POP_ID}"]`)) return;
+      [0, 60, 200, 500].forEach((ms) => setTimeout(sharePopWatch, ms));
+    } catch (e) { notifLog(e); }
+  }, true);
+  window.addEventListener('resize', sharePopKick, { passive: true });
+  function cbAlignKick() {
+    if (cbAlign.raf) return;
+    cbAlign.raf = requestAnimationFrame(() => { cbAlign.raf = 0; alignCommandBar(); });
+  }
+  function watchCommandBarAlign() {
+    try {
+      if (!cbAlign.ro && typeof ResizeObserver === 'function') {
+        cbAlign.ro = new ResizeObserver(() => { try { rmFit(); alignCommandBar(); } catch (e) { notifLog(e); } });
+        window.addEventListener('resize', cbAlignKick, { passive: true });
+      }
+      const rm = gid('uhub-review-meta');
+      if (cbAlign.ro && rm !== cbAlign.rm) {
+        if (cbAlign.rm) cbAlign.ro.unobserve(cbAlign.rm);
+        cbAlign.rm = rm;
+        if (rm) cbAlign.ro.observe(rm);
+      }
+    } catch (e) { notifLog(e); }
+    alignCommandBar();
+  }
+  // Carregamento: alinha a cada quadro (no maximo 1,5s) ate a toolbar estar no lugar; sem a faixa na tela, libera assim mesmo
+  function cbAlignBoot() {
+    if (cbAlignBoot.on) return;
+    cbAlignBoot.on = true;
+    const t0 = performance.now();
+    const step = () => {
+      try {
+        watchCommandBarAlign();
+        const root = document.documentElement;
+        if (root.classList.contains('uhub-cb-ready')) { cbAlignBoot.on = false; return; }
+        if (performance.now() - t0 > 1500) { root.classList.add('uhub-cb-ready'); cbAlignBoot.on = false; return; }
+      } catch (e) { notifLog(e); cbAlignBoot.on = false; document.documentElement.classList.add('uhub-cb-ready'); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function snoozeWhen(at) {
+    const t = fmtClock(at);
+    return /^\d{2}:\d{2}$/.test(t) ? `às ${t}` : t;
+  }
+  function setSnoozeAt(at) {
+    try {
+      const key = state.issueKey || getIssueKey();
+      if (!key) { showToast('Não foi possível identificar a issue', 3000); return false; }
+      if (!(at > Date.now())) { showToast('Escolha um horário no futuro', 3000); return false; }
+      writeSnooze((all) => { all[key] = { at, summary: summaryText().slice(0, 160) }; });
+      showToast(`Vou lembrar desta issue ${snoozeWhen(at)}`, 2600);
+      return true;
+    } catch (e) { notifLog(e); return false; }
+  }
+  function setBtnLabel(btn, on) {
+    btn.querySelectorAll('.tb-label > span').forEach((s) => s.classList.toggle('tb-show', s.dataset.s === (on ? 'on' : 'off')));
+  }
+  function syncToolbarActions() {
+    try {
+      ensureToolsMenu();
+      if (gid('uhub-review-meta') !== cbAlign.rm) watchCommandBarAlign(); else cbAlignKick();
+      const m = gid('uhub-mute-btn');
+      if (m) {
+        const mk0 = state.issueKey || getIssueKey();
+        const mOn = !!(mk0 && notifIsMuted(mk0));
+        const mv = mOn ? '1' : '0';
+        if (m.dataset.on !== mv) {
+          m.dataset.on = mv;
+          const t = mOn ? 'Notificações desta issue silenciadas (lembretes que você marcou continuam). Clique para reativar' : 'Silenciar notificações desta issue (lembretes que você marcou continuam)';
+          m.title = t;
+          m.setAttribute('aria-label', t);
+          m.setAttribute('aria-pressed', String(mOn));
+        }
+      }
+      const w = gid('uhub-watch-btn');
+      if (w) {
+        const on = watchEffective();
+        const v = on === null ? (watchState.err ? '?' : '') : (on ? '1' : '0');
+        if (w.dataset.on !== v) {
+          w.dataset.on = v;
+          setBtnLabel(w, on === true);
+          const t = on === null ? 'Não foi possível ler se você acompanha esta issue. Clique para tentar de novo'
+            : (on ? 'Você acompanha esta issue. Clique para deixar de acompanhar' : 'Você não acompanha esta issue. Clique para acompanhar');
+          w.title = t;
+          w.setAttribute('aria-label', t);
+          w.setAttribute('aria-pressed', String(!!on));
+        }
+      }
+      const r = gid('uhub-remind-btn');
+      if (r) {
+        const key = state.issueKey || getIssueKey();
+        const cur = key && readSnooze()[key];
+        const act = !!(cur && cur.at > Date.now());
+        const sig = act ? `1:${cur.at}` : '0';
+        if (r.dataset.sig !== sig) {
+          r.dataset.sig = sig;
+          r.dataset.on = act ? '1' : '0';
+          setBtnLabel(r, act);
+          const t = act ? `Lembrete ${snoozeWhen(cur.at)}. Clique para alterar ou cancelar` : 'Lembrar desta issue';
+          r.title = t;
+          r.setAttribute('aria-label', t);
+        }
+      }
+    } catch (e) { notifLog(e); }
+  }
   function notificationsOn() { return !!(prefs.notifyEnabled && prefs.autoRefresh); }
   const notifyUi = { asking: false, showTips: false, lastTestAt: 0 };
   function usesGmNotification() {
@@ -4315,48 +6217,382 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     }
     return { st, summary, monitor, notif, delivery };
   }
-  function buildNotifyIndicator() {
-    const toolbar = q1('header#stalker .aui-toolbar2-primary')
-      || q1('.aui-toolbar2-primary');
-    if (!toolbar) return;
-    if (toolbar.querySelector('#uhub-notify-status')) return;
-    qa('#uhub-notify-status_container').forEach((el) => el.remove());
-    const li = mk('li');
-    li.id = 'uhub-notify-status_container';
-    li.className = 'aui-buttons';
-    const a = mk('a');
-    a.id = 'uhub-notify-status';
-    a.className = 'aui-button';
-    a.href = '#';
-    a.setAttribute('role', 'button');
-    a.setAttribute('aria-haspopup', 'dialog');
-    a.dataset.on = notificationsOn() ? '1' : '0';
-    a.innerHTML = notificationsOn() ? ICON_BELL_ON : ICON_BELL_OFF;
-    a.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      toggleNotifyPopover();
+  // ---------- Balao de apresentacao (motor unico) ---------- Todos os baloes de novidade usam este motor: mesmo visual do balao da central de notificacoes, aparece uma unica vez por pessoa (chave gravada), so depois dos baloes anteriores (after), quando o alvo esta visivel e nenhum outro balao esta aberto. Acompanha rolagem e redimensionamento, se esconde se o alvo sumir e fecha nas outras abas assim que for dispensado em uma.
+  const spotLive = {};
+  const spotWait = {};
+  function spotLog(e) { try { diag({ kind: 'spotlight', err: String((e && e.message) || e) }); } catch {} }
+  function spotSeen(key) { try { return !!GM_getValue(key, false); } catch (e) { return false; } }
+  // Conta so balao visivel: um balao da pagina escondido atras do visualizador nao bloqueia os do visualizador
+  function spotAnyOpen() { return !!(gid('uhub-nc-spot') || Array.from(qa('.uhub-spot')).some((e) => e.style.visibility !== 'hidden')); }
+  // Alvo realmente a vista: nada por cima dele (ex.: visualizador aberto sobre a toolbar)
+  function spotOnTop(a, r) {
+    try {
+      const x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
+      const y = Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1);
+      const hit = document.elementFromPoint(x, y);
+      return !hit || hit === a || a.contains(hit) || !!(hit.closest && hit.closest('.uhub-spot'));
+    } catch (e) { spotLog(e); return true; }
+  }
+  // pulse aceita id ("uhub-watch-btn") ou seletor ("#uhub-beta-viewer .bv-actions"), para alvos recriados a cada render
+  function spotPulseEls(opt) {
+    const out = [];
+    (opt.pulse || []).forEach((p) => {
+      if (/^[#.[]/.test(p)) Array.from(qa(p)).forEach((e) => out.push(e));
+      else { const e = gid(p); if (e) out.push(e); }
     });
-    li.appendChild(a);
-    toolbar.appendChild(li);
-    updateNotifyIndicator();
+    return out;
+  }
+  function spotPulseHit(opt, t) {
+    return (opt.pulse || []).some((p) => !!t.closest(/^[#.[]/.test(p) ? p : `#${p}`));
+  }
+  function spotCss() {
+    if (spotCss.done) return;
+    spotCss.done = true;
+    GM_addStyle(`
+.uhub-spot { position: fixed; box-sizing: border-box; z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 170)); background: #ffffff; color: #172b4d; border: 1px solid var(--uhub-border, #dfe1e6); border-radius: 6px; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.3); font-size: 11px; line-height: 1.5; animation: uhub-spot-in 0.25s ease-out }
+.uhub-spot.ns-out { opacity: 0; transition: opacity 0.2s ease }
+.uhub-spot .ns-arrow { position: absolute; top: -7px; left: var(--ns-arrow, 24px); width: 12px; height: 12px; background: #ffffff; border-left: 1px solid var(--uhub-border, #dfe1e6); border-top: 1px solid var(--uhub-border, #dfe1e6); transform: rotate(45deg) }
+.uhub-spot .ns-body { position: relative; box-sizing: border-box; max-height: calc(100vh - 80px); overflow-y: auto; padding: 16px; border-radius: 6px; background: #ffffff }
+.uhub-spot .ns-tag { display: inline-block; height: 18px; line-height: 18px; padding: 0 8px; border-radius: 9px; background: #ED7000; color: #ffffff; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase }
+.uhub-spot strong { display: block; margin: 8px 24px 8px 0; font-size: 14px; font-weight: 700; line-height: 1.3 }
+.uhub-spot ul { margin: 0 0 12px; padding: 0; list-style: none }
+.uhub-spot li { position: relative; margin: 0 0 6px; padding: 0 0 0 14px }
+.uhub-spot li::before { content: ""; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: #ED7000 }
+.uhub-spot li b { font-weight: 700 }
+.uhub-spot .ns-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+.uhub-spot .ns-btn { appearance: none; min-height: 30px; padding: 0 12px; border: 1px solid var(--uhub-border, #dfe1e6); border-radius: 4px; background: #f4f5f7; color: #172b4d; font: inherit; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease }
+.uhub-spot .ns-btn:hover { background: #ebecf0 }
+.uhub-spot .ns-btn.ns-primary { background: var(--uhub-accent, #0052cc); border-color: var(--uhub-accent, #0052cc); color: #ffffff }
+.uhub-spot .ns-btn.ns-primary:hover { background: var(--uhub-accent-hover, #0747a6) }
+.uhub-spot .ns-x { appearance: none; position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #6b778c; font-size: 18px; line-height: 30px; cursor: pointer; transition: background-color 0.15s ease }
+.uhub-spot .ns-x:hover { background: rgba(9, 30, 66, 0.08); color: #172b4d }
+.uhub-spot button:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
+.uhub-spot-pulse { animation: uhub-spot-pulse 1.8s ease-out infinite }
+.uhub-spot.uhub-spot-top { z-index: 2147483200 }
+#uhub-beta-viewer .bv-actions.uhub-spot-pulse { border-radius: 6px }
+@keyframes uhub-spot-in { from { opacity: 0; transform: translateY(-6px) } }
+@keyframes uhub-spot-pulse { 0% { box-shadow: 0 0 0 0 rgba(237, 112, 0, 0.55) } 70%, 100% { box-shadow: 0 0 0 8px rgba(237, 112, 0, 0) } }
+@media (prefers-reduced-motion: reduce) { .uhub-spot, .uhub-spot-pulse { animation: none } .uhub-spot.ns-out { transition: none } }
+`);
+  }
+  function spotPlace(s) {
+    try {
+      const a = s.opt.anchor();
+      const r = a ? a.getBoundingClientRect() : null;
+      const ok = !!(r && r.width && r.height && r.bottom > 0 && r.top < window.innerHeight) && spotOnTop(a, r);
+      const vis = ok ? '' : 'hidden';
+      if (s.el.style.visibility !== vis) s.el.style.visibility = vis;
+      if (!ok) return;
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const w = Math.min(340, vw - 16);
+      const cx = r.left + r.width / 2;
+      const left = Math.round(Math.max(8, Math.min(cx - w / 2, vw - w - 8)));
+      s.el.style.width = `${w}px`;
+      s.el.style.top = `${Math.round(r.bottom + 12)}px`;
+      s.el.style.left = `${left}px`;
+      s.el.style.setProperty('--ns-arrow', `${Math.round(Math.max(14, Math.min(cx - left - 6, w - 26)))}px`);
+      spotPulseEls(s.opt).forEach((b) => { if (!b.classList.contains('uhub-spot-pulse')) b.classList.add('uhub-spot-pulse'); });
+    } catch (e) { spotLog(e); }
+  }
+  function spotClose(key, remember) {
+    try {
+      if (remember) GM_setValue(key, true);
+      const s = spotLive[key];
+      if (!s) return;
+      delete spotLive[key];
+      clearInterval(s.iv);
+      window.removeEventListener('resize', s.onResize);
+      window.removeEventListener('keydown', s.onKey, true);
+      document.removeEventListener('click', s.onUse, true);
+      spotPulseEls(s.opt).forEach((b) => b.classList.remove('uhub-spot-pulse'));
+      s.el.classList.add('ns-out');
+      setTimeout(() => { try { s.el.remove(); } catch (e) { spotLog(e); } }, 220);
+    } catch (e) { spotLog(e); }
+  }
+  function spotShow(opt) {
+    try {
+      spotCss();
+      const el = mk('div');
+      el.className = opt.cls ? `uhub-spot ${opt.cls}` : 'uhub-spot';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', `Novidade: ${escHtml(opt.title)}`);
+      const items = (opt.items || []).map((t) => (Array.isArray(t)
+        ? `<li><b>${escHtml(t[0])}</b> ${escHtml(t[1])}</li>`
+        : `<li>${escHtml(t)}</li>`)).join('');
+      const acts = (opt.actions || []).map((a, i) => `<button type="button" class="ns-btn${a.primary ? ' ns-primary' : ''}" data-i="${i}">${escHtml(a.label)}</button>`).join('');
+      el.innerHTML = `<span class="ns-arrow"></span><div class="ns-body"><button type="button" class="ns-x" aria-label="Fechar">×</button><span class="ns-tag">${escHtml(opt.tag || 'Novo')}</span><strong>${escHtml(opt.title)}</strong><ul>${items}</ul><div class="ns-actions">${acts}</div></div>`;
+      el.addEventListener('click', (ev) => {
+        try {
+          const b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+          if (!b) return;
+          ev.stopPropagation();
+          const a = b.dataset.i !== undefined ? (opt.actions || [])[Number(b.dataset.i)] : null;
+          spotClose(opt.key, true);
+          if (a && a.run) a.run();
+        } catch (e) { spotLog(e); }
+      });
+      document.body.appendChild(el);
+      const s = { el, opt, iv: 0 };
+      s.onResize = () => spotPlace(s);
+      // Esc fecha primeiro o balao visivel (antes do visualizador); balao escondido nao intercepta
+      s.onKey = (ev) => { try { if (ev.key !== 'Escape' || s.el.style.visibility === 'hidden') return; ev.stopPropagation(); spotClose(opt.key, true); } catch (e) { spotLog(e); } };
+      s.onUse = (ev) => {
+        try {
+          const t = ev.target;
+          if (t && t.closest && spotPulseHit(opt, t)) spotClose(opt.key, true);
+        } catch (e) { spotLog(e); }
+      };
+      spotLive[opt.key] = s;
+      spotPlace(s);
+      window.addEventListener('resize', s.onResize);
+      window.addEventListener('keydown', s.onKey, true);
+      document.addEventListener('click', s.onUse, true);
+      s.iv = setInterval(() => {
+        try {
+          if (spotSeen(opt.key)) { spotClose(opt.key, false); return; }
+          if (opt.dropIfGone) { const a = opt.anchor(); if (!a || !a.isConnected) { spotClose(opt.key, false); return; } }
+          spotPlace(s);
+        } catch (e) { spotLog(e); }
+      }, 300);
+    } catch (e) { spotLog(e); }
+  }
+  function spotOffer(opt) {
+    try {
+      if (spotSeen(opt.key) || spotLive[opt.key] || spotWait[opt.key]) return;
+      let tries = 0;
+      const stop = () => { clearInterval(spotWait[opt.key]); delete spotWait[opt.key]; };
+      spotWait[opt.key] = setInterval(() => {
+        try {
+          tries += 1;
+          if (spotSeen(opt.key) || spotLive[opt.key] || tries > (opt.tries || 120)) { stop(); return; }
+          if (document.visibilityState !== 'visible' || spotAnyOpen()) return;
+          if (opt.after && !opt.after.every(spotSeen)) return;
+          const a = opt.anchor();
+          const r = a ? a.getBoundingClientRect() : null;
+          if (!r || !r.width || !r.height || !spotOnTop(a, r)) return;
+          stop();
+          spotShow(opt);
+        } catch (e) { spotLog(e); }
+      }, opt.every || 1500);
+    } catch (e) { spotLog(e); }
+  }
+  // Balao dos botoes Acompanhar e Lembrar (uma vez por pessoa, depois do balao da central)
+  function spotToolbarStart() {
+    spotOffer({
+      key: 'uhub-spot-toolbar-v1',
+      after: [NC_SPOT_KEY],
+      anchor: () => gid('uhub-notify-status_container'),
+      pulse: ['uhub-watch-btn', 'uhub-remind-btn', 'uhub-mute-btn'],
+      title: 'Acompanhar e Lembrar',
+      items: [
+        ['Acompanhar:', 'o mesmo acompanhar do Jira, sempre à vista. Verde = você recebe as notificações desta issue.'],
+        ['Lembrar:', 'em 30 min, 1 h, 3 h, amanhã ou no dia e hora que você escolher. Dourado = há lembrete marcado.'],
+        ['Silenciar:', 'pausa as notificações só desta issue; os lembretes que você marcou continuam. Vermelho = silenciada.'],
+        ['Ajustes:', 'o estado e o teste das notificações agora ficam no painel de Ajustes.'],
+      ],
+      actions: [
+        { label: 'Entendi' },
+        { label: 'Marcar um lembrete', primary: true, run: () => toggleNotifyPopover(true) },
+      ],
+    });
+  }
+  // Baloes do visualizador (uma vez por pessoa): primeiro as acoes da barra, depois o (i). Ficam acima do
+  // visualizador; se ele fechar antes de dispensar, o balao sai sem gravar e volta na proxima abertura.
+  function bvSpotStart() {
+    try {
+      const base = { cls: 'uhub-spot-top', dropIfGone: true, every: 600, tries: 200 };
+      spotOffer(Object.assign({}, base, {
+        key: 'uhub-spot-bv-actions-v1',
+        anchor: () => q1('#uhub-beta-viewer .bv-actions'),
+        pulse: ['#uhub-beta-viewer .bv-actions'],
+        title: 'Ações do visualizador',
+        items: [
+          ['Fundo:', 'alterna entre claro e escuro para conferir a peça nos dois contextos.'],
+          ['Citar:', 'coloca o arquivo no novo comentário sem sair daqui.'],
+          ['Renomear, baixar e deletar:', 'direto no visualizador. Em imagens de zip, valem para o zip.'],
+          ['Original e Foco:', 'abre o arquivo em nova aba ou esconde as barras (Esc sai).'],
+        ],
+        actions: [{ label: 'Entendi', primary: true }],
+      }));
+      spotOffer(Object.assign({}, base, {
+        key: 'uhub-spot-bv-info-v1',
+        after: ['uhub-spot-bv-actions-v1'],
+        anchor: () => q1('#uhub-beta-viewer .bv-info-btn'),
+        pulse: ['#uhub-beta-viewer .bv-info-btn'],
+        title: 'Detalhes do arquivo',
+        items: [
+          ['Imagens:', 'dimensões, perfil de cor, metadados e contagem de cores.'],
+          ['PDFs:', 'páginas, tamanhos e metadados do documento.'],
+          ['Vídeos:', 'duração, resolução e qualidade.'],
+        ],
+        actions: [
+          { label: 'Entendi' },
+          { label: 'Ver detalhes', primary: true, run: () => { const b = q1('#uhub-beta-viewer .bv-info-btn'); if (b) b.click(); } },
+        ],
+      }));
+    } catch (e) { spotLog(e); }
+  }
+  // Compatibilidade: o nome antigo continua valendo, para nenhuma chamada esquecida travar a página
+  function buildNotifyIndicator() { buildToolbarActions(); }
+  // Acompanha em tempo real o controle nativo (#watching-toggle): cliques/mudancas nele, volta para a aba e um relogio de 1s
+  function watchStartSync() {
+    if (watchStartSync.on) return;
+    watchStartSync.on = true;
+    const later = (ev) => {
+      try {
+        if (ev.target && ev.target.closest && ev.target.closest('#watching-toggle')) {
+          setTimeout(syncToolbarActions, 60);
+          setTimeout(watchFetch, 900);
+        }
+      } catch (e) { notifLog(e); }
+    };
+    document.addEventListener('click', later, true);
+    document.addEventListener('change', later, true);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') watchFetch(); });
+    setInterval(() => { if (document.visibilityState === 'visible') syncToolbarActions(); }, 1000);
+  }
+  // Clique nos botoes da command-bar nao rola a pagina. O AUI foca o menu/dialogo antes de posiciona-lo e o navegador rola a pagina ate ele. Por 1,2s depois do clique a posicao da pagina fica travada (restaurada antes de ser desenhada); rolar de proposito (roda, toque) solta a trava na hora.
+  const cbScroll = { on: false, until: 0, raf: 0, snap: [] };
+  // Tudo que pode rolar quando o menu recebe foco: os ancestrais da command-bar (o menu mora dentro dela) e a propria pagina
+  function cbScrollTargets() {
+    const out = [];
+    const add = (el) => { if (el && !out.includes(el)) out.push(el); };
+    let n = (cbScroll.from && cbScroll.from.isConnected ? cbScroll.from : null) || q1('header#stalker .command-bar');
+    while (n && n !== document.documentElement) { add(n); n = n.parentElement; }
+    add(document.scrollingElement);
+    add(document.documentElement);
+    add(document.body);
+    return out;
+  }
+  function cbScrollBack() {
+    cbScroll.snap.forEach((s) => {
+      if (s.el.scrollTop !== s.t || s.el.scrollLeft !== s.l) s.el.scrollTo({ top: s.t, left: s.l, behavior: 'instant' });
+    });
+  }
+  // Causa: o AUI chama focus() no menu antes de posiciona-lo. Na pagina, focus() dentro da command-bar e dos menus passa a nao rolar (preventScroll); o foco continua indo para o menu.
+  function cbFocusPatch() {
+    try {
+      const W = (typeof pageWin === 'function' && pageWin()) || window;
+      const P = W.HTMLElement && W.HTMLElement.prototype;
+      if (!P || P.__uhubFocus) return;
+      const orig = P.focus;
+      const sel = '.command-bar, .aui-dropdown2, aui-dropdown-menu, .aui-dropdown2-trigger, [aria-haspopup]:not([aria-haspopup="false"]), .aui-inline-dialog, aui-inline-dialog, #uhub-tools-pop, #uhub-notify-pop';
+      const fn = function () {
+        try {
+          if (document.documentElement.classList.contains('uhub-wide') && this && this.closest && this.closest(sel)) {
+            return orig.call(this, { preventScroll: true });
+          }
+        } catch (e) { /* cai no foco normal */ }
+        return orig.apply(this, arguments);
+      };
+      P.focus = typeof exportFunction === 'function' ? exportFunction(fn, W) : fn;
+      P.__uhubFocus = true;
+    } catch (e) { notifLog(e); }
+  }
+  function cbScrollHold() {
+    cbScroll.raf = 0;
+    if (!cbScroll.on) return;
+    if (Date.now() > cbScroll.until) { cbScroll.on = false; return; }
+    cbScrollBack();
+    cbScroll.raf = requestAnimationFrame(cbScrollHold);
+  }
+  // Botoes que abrem menu, balao ou dialogo em qualquer lugar da pagina (toolbar, topo, anexos, comentarios, editor) e os itens de menu
+  const CB_POP_TRIGGERS = 'header#stalker .command-bar .aui-button, #uhub-tools-pop .aui-button, .aui-dropdown2-trigger, [aria-haspopup]:not([aria-haspopup="false"]), .aui-dropdown2 [role="menuitem"], aui-dropdown-menu [role="menuitem"]';
+  function cbScrollLock(ev) {
+    try {
+      if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+      const t = ev.target;
+      const hit = t && t.closest && t.closest(CB_POP_TRIGGERS);
+      if (!hit || hit.closest('#uhub-beta-viewer')) return;
+      if (!cbScroll.on) {
+        cbScroll.from = hit;
+        cbScroll.snap = cbScrollTargets().map((el) => ({ el, t: el.scrollTop, l: el.scrollLeft }));
+      }
+      cbScroll.on = true;
+      cbScroll.until = Date.now() + 1200;
+      if (!cbScroll.raf) cbScroll.raf = requestAnimationFrame(cbScrollHold);
+    } catch (e) { notifLog(e); }
+  }
+  function cbScrollGuardInit() {
+    if (cbScrollGuardInit.on) return;
+    cbScrollGuardInit.on = true;
+    cbFocusPatch();
+    document.addEventListener('pointerdown', cbScrollLock, true);
+    document.addEventListener('keydown', cbScrollLock, true);
+    document.addEventListener('scroll', () => {
+      try { if (cbScroll.on && Date.now() <= cbScroll.until) cbScrollBack(); } catch (e) { notifLog(e); }
+    }, { passive: true, capture: true });
+    ['wheel', 'touchmove'].forEach((t) => window.addEventListener(t, () => { cbScroll.on = false; }, { passive: true, capture: true }));
+  }
+  function buildToolbarActions() {
+    try {
+      const toolbar = q1('header#stalker .aui-toolbar2-primary')
+        || q1('.aui-toolbar2-primary');
+      if (!toolbar) return;
+      if (toolbar.querySelector('#uhub-watch-btn')) return;
+      qa('#uhub-notify-status_container').forEach((el) => el.remove());
+      const li = mk('li');
+      li.id = 'uhub-notify-status_container';
+      const mkBtn = (id, icon, offText, onText, title, onClick, extra) => {
+        const a = mk('a');
+        a.id = id;
+        a.className = 'aui-button';
+        a.href = '#';
+        a.setAttribute('role', 'button');
+        a.title = title;
+        a.setAttribute('aria-label', title);
+        a.dataset.on = '';
+        a.innerHTML = `<span class="icon aui-icon aui-icon-small uhub-tb-ic">${icon}</span> <span class="trigger-label tb-label"><span data-s="off" class="tb-show">${offText}</span><span data-s="on">${onText}</span></span>`;
+        a.addEventListener('click', onClick);
+        if (extra) extra(a);
+        return a;
+      };
+      li.appendChild(mkBtn('uhub-watch-btn', ICON_WATCH, 'Acompanhar', 'Acompanhando', 'Acompanhar esta issue', onWatchClick, (a) => a.setAttribute('aria-pressed', 'false')));
+      li.appendChild(mkBtn('uhub-remind-btn', ICON_REMIND, 'Lembrar', 'Lembrete', 'Lembrar desta issue', onRemindClick, (a) => { a.setAttribute('aria-haspopup', 'dialog'); a.setAttribute('aria-expanded', 'false'); }));
+      const mute = mk('a');
+      mute.id = 'uhub-mute-btn';
+      mute.className = 'aui-button';
+      mute.href = '#';
+      mute.setAttribute('role', 'button');
+      mute.title = 'Silenciar notificações desta issue (lembretes que você marcou continuam)';
+      mute.setAttribute('aria-label', mute.title);
+      mute.setAttribute('aria-pressed', 'false');
+      mute.dataset.on = '';
+      mute.innerHTML = `<span class="icon aui-icon aui-icon-small uhub-tb-ic">${ICON_MUTE}</span>`;
+      mute.addEventListener('click', onMuteClick);
+      li.appendChild(mute);
+      qa('#uhub-tools_container').forEach((el) => el.remove());
+      const tli = mk('li');
+      tli.id = 'uhub-tools_container';
+      tli.hidden = true;
+      const tb = mk('a');
+      tb.id = 'uhub-tools-btn';
+      tb.className = 'aui-button';
+      tb.href = '#';
+      tb.setAttribute('role', 'button');
+      tb.title = 'Compartilhar e exportar';
+      tb.setAttribute('aria-label', tb.title);
+      tb.setAttribute('aria-haspopup', 'menu');
+      tb.setAttribute('aria-expanded', 'false');
+      tb.innerHTML = `<span class="icon aui-icon aui-icon-small uhub-tb-ic">${ICON_SHARE}</span>`;
+      tb.addEventListener('click', onToolsClick);
+      tli.appendChild(tb);
+      toolbar.appendChild(tli);
+      toolbar.appendChild(li);
+      ensureToolsMenu();
+      cbAlignBoot();
+      syncToolbarActions();
+      watchStartSync();
+      cbScrollGuardInit();
+      watchFetch();
+      spotToolbarStart();
+    } catch (e) { notifLog(e); }
   }
   function updateNotifyIndicator() {
-    const h = notifyHealth();
-    const btn = gid('uhub-notify-status');
-    if (btn) {
-      if (btn.dataset.state !== h.st) btn.dataset.state = h.st;
-      const on = notificationsOn() ? '1' : '0';
-      if (btn.dataset.on !== on) {
-        btn.dataset.on = on;
-        btn.innerHTML = on === '1' ? ICON_BELL_ON : ICON_BELL_OFF;
-      }
-      const title = `Notificações ${on === '1' ? 'ATIVADAS' : 'DESATIVADAS'} · ${h.summary}\nClique para opções, teste e ativar/desativar`;
-      if (btn.title !== title) btn.title = title;
-      btn.setAttribute('aria-label', `Opções de notificações de comentários — ${h.summary}`);
-    }
-    const pop = gid('uhub-notify-pop');
-    if (pop && pop.classList.contains('uhub-open')) renderNotifyPopover();
+    try {
+      syncToolbarActions();
+      renderNotifyStatus();
+    } catch (e) { notifLog(e); }
   }
   function ensureNotifyPopover() {
     let pop = gid('uhub-notify-pop');
@@ -4364,32 +6600,397 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     pop = mk('div');
     pop.id = 'uhub-notify-pop';
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', 'Notificações de comentários');
+    pop.setAttribute('aria-label', 'Lembrar desta issue');
+    pop.addEventListener('keydown', (ev) => {
+      try {
+        if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+        const list = Array.from(pop.querySelectorAll('.np2-item, .np2-link'));
+        if (!list.length) return;
+        ev.preventDefault();
+        const i = list.indexOf(document.activeElement);
+        const n = ev.key === 'ArrowDown' ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+        list[n].focus({ preventScroll: true });
+      } catch (e) { notifLog(e); }
+    });
+    pop.addEventListener('pointerdown', (ev) => {
+      try { if (snoozeCalOpen() && !(ev.target.closest && ev.target.closest('.np2-custom'))) closeSnoozeCal(false); } catch (e) { notifLog(e); }
+    });
     document.body.appendChild(pop);
     return pop;
   }
   function positionNotifyPopover() {
-    const btn = gid('uhub-notify-status');
+    const btn = gid('uhub-remind-btn');
     const root = document.documentElement;
     let top = 120;
     let left = 16;
     if (btn) {
       const r = btn.getBoundingClientRect();
-      top = Math.round(r.bottom + 6);
-      left = Math.round(Math.min(Math.max(8, r.left), window.innerWidth - 328));
+      top = Math.round(r.bottom + 4);
+      left = Math.round(Math.min(Math.max(8, r.right - 260), window.innerWidth - 268));
     }
     root.style.setProperty('--uhub-np-top', `${Math.max(8, top)}px`);
     root.style.setProperty('--uhub-np-left', `${Math.max(8, left)}px`);
   }
+  // Calendario do "Lembrar": mesma marcacao e classes do calendario do Jira (Ficar pronto), entao usa o CSS do proprio Jira. Coluna wk (semana ISO, como o Jira), domingo primeiro, 6 linhas fixas. Clicar no dia so seleciona; o lembrete e marcado em Confirmar. Horario de 5 em 5 minutos.
+  const CAL_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const CAL_DIAS = [['Dom', 'Domingo'], ['Seg', 'Segunda-feira'], ['Ter', 'Terça-feira'], ['Qua', 'Quarta-feira'], ['Qui', 'Quinta-feira'], ['Sex', 'Sexta-feira'], ['Sáb', 'Sábado']];
+  function calIsoWeek(d) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const wd = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - wd);
+    const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+  }
+  function buildSnoozeCalendar(startAt, onConfirm, onCancel) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const b0 = new Date(startAt);
+    const st = { y: b0.getFullYear(), m: b0.getMonth(), sel: new Date(b0.getFullYear(), b0.getMonth(), b0.getDate()), h: b0.getHours(), min: b0.getMinutes() - (b0.getMinutes() % 5) };
+    const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(); };
+    const when = () => new Date(st.sel.getFullYear(), st.sel.getMonth(), st.sel.getDate(), st.h, st.min, 0, 0).getTime();
+    const cal = mk('div');
+    cal.className = 'calendar active uhub-cal';
+    cal.setAttribute('role', 'group');
+    cal.setAttribute('aria-label', 'Escolha o dia e a hora do lembrete');
+    // cabecalho: titulo + navegacao
+    const head = mk('div');
+    head.className = 'calendar-header';
+    const title = mk('h2');
+    title.id = 'uhub-cal-title';
+    title.className = 'row title';
+    title.setAttribute('aria-live', 'polite');
+    const nav = mk('div');
+    nav.className = 'row nav-row';
+    let draw = () => {};
+    const shift = (dm) => { const d = new Date(st.y, st.m + dm, 1); st.y = d.getFullYear(); st.m = d.getMonth(); };
+    const navBtn = (cls, txt, label, fn) => {
+      const b = mk('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = txt;
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); fn(); draw(); });
+      nav.appendChild(b);
+    };
+    navBtn('prev-year combobox-trigger', '«', 'Ir para o ano anterior', () => shift(-12));
+    navBtn('prev-month combobox-trigger', '‹', 'Ir para o mês anterior', () => shift(-1));
+    navBtn('go-today', 'Hoje', 'Ir para hoje', () => { const t = new Date(); st.y = t.getFullYear(); st.m = t.getMonth(); st.sel = new Date(today0()); });
+    navBtn('next-month combobox-trigger', '›', 'Ir para o próximo mês', () => shift(1));
+    navBtn('next-year combobox-trigger', '»', 'Ir para o próximo ano', () => shift(12));
+    head.appendChild(title);
+    head.appendChild(nav);
+    // grade
+    const table = mk('table');
+    table.setAttribute('role', 'grid');
+    table.setAttribute('aria-labelledby', 'uhub-cal-title');
+    table.cellSpacing = '0';
+    table.cellPadding = '0';
+    const thead = mk('thead');
+    thead.setAttribute('role', 'rowgroup');
+    const hr = mk('tr');
+    hr.className = 'daynames';
+    hr.setAttribute('role', 'row');
+    const wk = mk('th');
+    wk.className = 'name wn';
+    wk.setAttribute('role', 'columnheader');
+    wk.setAttribute('aria-label', 'Semana');
+    wk.textContent = 'wk';
+    hr.appendChild(wk);
+    CAL_DIAS.forEach(([s, l], i) => {
+      const th = mk('th');
+      th.setAttribute('role', 'columnheader');
+      th.scope = 'col';
+      th.className = `day name${i === 0 || i === 6 ? ' weekend' : ''}`;
+      th.setAttribute('aria-label', l);
+      th.textContent = s;
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = mk('tbody');
+    tbody.setAttribute('role', 'rowgroup');
+    table.appendChild(tbody);
+    // horario (5 em 5 min)
+    const time = mk('div');
+    time.className = 'row uhub-cal-time';
+    const tl = mk('label');
+    tl.htmlFor = 'uhub-cal-h';
+    tl.textContent = 'Horário';
+    const sh = mk('select');
+    sh.id = 'uhub-cal-h';
+    sh.setAttribute('aria-label', 'Hora');
+    for (let h = 0; h < 24; h += 1) { const o = mk('option'); o.value = String(h); o.textContent = pad(h); sh.appendChild(o); }
+    const sep = mk('span');
+    sep.textContent = ':';
+    sep.setAttribute('aria-hidden', 'true');
+    const sm = mk('select');
+    sm.setAttribute('aria-label', 'Minutos');
+    for (let m = 0; m < 60; m += 5) { const o = mk('option'); o.value = String(m); o.textContent = pad(m); sm.appendChild(o); }
+    time.appendChild(tl);
+    time.appendChild(sh);
+    time.appendChild(sep);
+    time.appendChild(sm);
+    // dica + acoes
+    const tip = mk('div');
+    tip.className = 'ttip';
+    tip.setAttribute('aria-live', 'polite');
+    const act = mk('div');
+    act.className = 'actions-row';
+    const ok = mk('button');
+    ok.type = 'button';
+    ok.className = 'confirm';
+    ok.textContent = 'Confirmar';
+    ok.setAttribute('aria-label', 'Confirmar');
+    const no = mk('button');
+    no.type = 'button';
+    no.className = 'cancel';
+    no.textContent = 'Cancelar';
+    no.setAttribute('aria-label', 'Cancelar');
+    act.appendChild(ok);
+    act.appendChild(no);
+    const sync = () => {
+      sh.value = String(st.h);
+      sm.value = String(st.min);
+      const at = when();
+      const future = at > Date.now();
+      ok.disabled = !future;
+      const d = new Date(at);
+      tip.textContent = future ? `Lembrar em ${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${pad(d.getHours())}:${pad(d.getMinutes())}` : 'Escolha um horário no futuro';
+    };
+    draw = () => {
+      title.textContent = `${CAL_MESES[st.m]}, ${st.y}`;
+      tbody.innerHTML = '';
+      const first = new Date(st.y, st.m, 1);
+      const days = new Date(st.y, st.m + 1, 0).getDate();
+      const t0 = today0();
+      const selTs = st.sel.getTime();
+      let n = 1 - first.getDay();
+      for (let r = 0; r < 6; r += 1) {
+        const tr = mk('tr');
+        tr.setAttribute('role', 'row');
+        tr.className = (n + 6 >= 1 && n <= days) ? 'daysrow' : 'emptyrow';
+        const w = calIsoWeek(new Date(st.y, st.m, n + 1));
+        const th = mk('th');
+        th.setAttribute('role', 'rowheader');
+        th.scope = 'row';
+        th.className = 'day wn';
+        th.setAttribute('aria-label', `Semana ${w}`);
+        th.textContent = String(w);
+        tr.appendChild(th);
+        for (let c = 0; c < 7; c += 1, n += 1) {
+          const td = mk('td');
+          if (n < 1 || n > days) { td.className = 'emptycell'; tr.appendChild(td); continue; }
+          const ts = new Date(st.y, st.m, n).getTime();
+          const isSel = ts === selTs;
+          const past = ts < t0;
+          td.className = `day day-${n}${ts === t0 ? ' today' : ''}${c === 0 || c === 6 ? ' weekend' : ''}${isSel ? ' selected' : ''}${past ? ' disabled uhub-past' : ''}`;
+          td.setAttribute('role', 'gridcell');
+          td.setAttribute('aria-selected', String(isSel));
+          td.tabIndex = isSel ? 0 : -1;
+          if (past) td.setAttribute('aria-disabled', 'true');
+          td.dataset.ts = String(ts);
+          td.textContent = String(n);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      sync();
+    };
+    const focusSel = () => { const t = tbody.querySelector('td.selected'); if (t) t.focus({ preventScroll: true }); };
+    tbody.addEventListener('click', (ev) => {
+      try {
+        ev.stopPropagation();
+        const td = ev.target && ev.target.closest && ev.target.closest('td.day');
+        if (!td || td.classList.contains('uhub-past')) return;
+        st.sel = new Date(Number(td.dataset.ts));
+        draw();
+        focusSel();
+      } catch (e) { notifLog(e); }
+    });
+    tbody.addEventListener('keydown', (ev) => {
+      try {
+        if (ev.key === 'Enter') { ev.preventDefault(); if (!ok.disabled) ok.click(); return; }
+        const k = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key];
+        if (!k) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const d = new Date(st.sel.getFullYear(), st.sel.getMonth(), st.sel.getDate() + k);
+        if (d.getTime() < today0()) return;
+        st.sel = d;
+        st.y = d.getFullYear();
+        st.m = d.getMonth();
+        draw();
+        focusSel();
+      } catch (e) { notifLog(e); }
+    });
+    [sh, sm].forEach((s) => {
+      s.addEventListener('click', (ev) => ev.stopPropagation());
+      s.addEventListener('change', () => { st.h = Number(sh.value); st.min = Number(sm.value); sync(); });
+    });
+    ok.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const at = when();
+      if (at > Date.now()) onConfirm(at); else { showToast('Escolha um horário no futuro', 3000); sync(); }
+    });
+    no.addEventListener('click', (ev) => { ev.stopPropagation(); onCancel(); });
+    cal.appendChild(head);
+    cal.appendChild(table);
+    cal.appendChild(time);
+    cal.appendChild(tip);
+    cal.appendChild(act);
+    draw();
+    return cal;
+  }
+  // Calendario flutuante do "Escolher dia e hora…": abre ao lado do menu (troca de lado se nao couber)
+  const ICON_CAL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4"/></svg>';
+  function snoozeCalOpen() { return !!gid('uhub-snooze-cal'); }
+  function closeSnoozeCal(refocus) {
+    const c = gid('uhub-snooze-cal');
+    if (!c) return;
+    c.remove();
+    const row = q1('#uhub-notify-pop .np2-custom');
+    if (row) {
+      row.setAttribute('aria-expanded', 'false');
+      if (refocus) row.focus({ preventScroll: true });
+    }
+  }
+  function placeSnoozeCal(box, row) {
+    const pop = gid('uhub-notify-pop');
+    if (!box || !pop) return;
+    const pr = pop.getBoundingClientRect();
+    const rr = (row || pop).getBoundingClientRect();
+    const w = box.offsetWidth || 240;
+    const h = box.offsetHeight || 300;
+    const vw = document.documentElement.clientWidth;
+    let left = pr.left - w - 6;
+    if (left < 8) left = pr.right + 6;
+    if (left + w > vw - 8) left = Math.max(8, Math.min(pr.left, vw - w - 8));
+    const top = Math.max(8, Math.min(rr.top - 8, window.innerHeight - h - 8));
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
+  }
+  function openSnoozeCal(row) {
+    try {
+      closeSnoozeCal(false);
+      const key = state.issueKey || getIssueKey();
+      const cur = key && readSnooze()[key];
+      const next5 = Math.ceil((Date.now() + 3600000) / 300000) * 300000;
+      const box = mk('div');
+      box.id = 'uhub-snooze-cal';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', 'Escolher dia e hora do lembrete');
+      const cal = buildSnoozeCalendar(
+        cur && cur.at > Date.now() ? cur.at : next5,
+        (at) => { if (setSnoozeAt(at)) { syncToolbarActions(); toggleNotifyPopover(false); } },
+        () => closeSnoozeCal(true),
+      );
+      box.appendChild(cal);
+      box.style.visibility = 'hidden';
+      document.body.appendChild(box);
+      try {
+        const cs = getComputedStyle(cal);
+        const clear = cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent';
+        if (clear && !parseFloat(cs.borderTopWidth)) cal.classList.add('uhub-cal-fallback');
+      } catch (e) { notifLog(e); }
+      placeSnoozeCal(box, row);
+      box.style.visibility = '';
+      if (row) row.setAttribute('aria-expanded', 'true');
+      window.addEventListener('resize', () => closeSnoozeCal(false), { once: true });
+      const sel = cal.querySelector('td.selected');
+      if (sel) sel.focus({ preventScroll: true });
+    } catch (e) { notifLog(e); }
+  }
+  // Menu "Lembrar" no padrao dos menus do Jira: lembrete marcado (se houver), atalhos com o horario a direita e "Escolher dia e hora…"
   function renderNotifyPopover() {
-    const pop = ensureNotifyPopover();
+    try {
+      const pop = ensureNotifyPopover();
+      closeSnoozeCal(false);
+      pop.innerHTML = '';
+      const pad = (n) => String(n).padStart(2, '0');
+      const hm = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+      const dayText = (ts) => {
+        const d = new Date(ts);
+        const t = new Date();
+        const tm = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+        if (d.toDateString() === t.toDateString()) return `Hoje às ${hm(ts)}`;
+        if (d.toDateString() === tm.toDateString()) return `Amanhã às ${hm(ts)}`;
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${hm(ts)}`;
+      };
+      const heading = (txt) => { const h = mk('div'); h.className = 'np2-heading'; h.textContent = txt; pop.appendChild(h); };
+      const sep = () => { const s = mk('div'); s.className = 'np2-sep'; s.setAttribute('role', 'separator'); pop.appendChild(s); };
+      const item = (label, right, onClick, isSvg) => {
+        const b = mk('button');
+        b.type = 'button';
+        b.className = 'np2-item';
+        const l = mk('span');
+        l.className = 'np2-label';
+        l.textContent = label;
+        b.appendChild(l);
+        const w = mk('span');
+        w.className = 'np2-when';
+        if (isSvg) w.innerHTML = right; else w.textContent = right;
+        b.appendChild(w);
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); onClick(b); });
+        pop.appendChild(b);
+        return b;
+      };
+      const key = state.issueKey || getIssueKey();
+      const cur = key && readSnooze()[key];
+      if (cur && cur.at > Date.now()) {
+        heading('Lembrete marcado');
+        const box = mk('div');
+        box.className = 'np2-current';
+        box.innerHTML = `<span class="np2-current-ic">${ICON_REMIND}</span>`;
+        const t = mk('span');
+        t.className = 'np2-current-txt';
+        t.textContent = dayText(cur.at);
+        box.appendChild(t);
+        const rm = mk('button');
+        rm.type = 'button';
+        rm.className = 'np2-link';
+        rm.textContent = 'Remover';
+        rm.setAttribute('aria-label', 'Remover lembrete');
+        rm.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          clearSnooze();
+          syncToolbarActions();
+          renderNotifyPopover();
+          const f = q1('#uhub-notify-pop .np2-item');
+          if (f) f.focus({ preventScroll: true });
+        });
+        box.appendChild(rm);
+        pop.appendChild(box);
+        sep();
+      }
+      heading('Lembrar em');
+      [['m30', 'Em 30 minutos'], ['h1', 'Em 1 hora'], ['h3', 'Em 3 horas'], ['tomorrow', 'Amanhã']].forEach(([k, label]) => {
+        item(label, hm(snoozeTarget(k)), () => {
+          setSnooze(k);
+          syncToolbarActions();
+          toggleNotifyPopover(false);
+          const rb = gid('uhub-remind-btn');
+          if (rb) rb.focus({ preventScroll: true });
+        });
+      });
+      sep();
+      const custom = item('Escolher dia e hora…', ICON_CAL, (b) => { if (snoozeCalOpen()) closeSnoozeCal(false); else openSnoozeCal(b); }, true);
+      custom.classList.add('np2-custom');
+      custom.setAttribute('aria-haspopup', 'dialog');
+      custom.setAttribute('aria-expanded', 'false');
+    } catch (e) { notifLog(e); }
+  }
+  function renderNotifyStatus() {
+    const pop = gid('uhub-notify-status-box');
+    if (!pop) return;
     const h = notifyHealth();
+    const sig = [h.st, h.summary, h.notif, h.delivery, notifyUi.asking, notifyUi.showTips, sitePermission(), !!(auto.stopped || auto.failures)].join('|');
+    if (pop.dataset.sig === sig) {
+      const mv = pop.querySelector('.np-row[data-k="monitor"] span');
+      if (mv && mv.textContent !== h.monitor) mv.textContent = h.monitor;
+      return;
+    }
+    pop.dataset.sig = sig;
     pop.dataset.state = h.st;
     pop.innerHTML = '';
-    const head = mk('div');
-    head.className = 'np-head';
-    head.textContent = 'Notificações de comentários';
-    pop.appendChild(head);
     const body = mk('div');
     body.className = 'np-body';
     const summary = mk('div');
@@ -4400,6 +7001,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const row = (label, value) => {
       const r = mk('div');
       r.className = 'np-row';
+      r.dataset.k = label === 'Verificação' ? 'monitor' : label;
       const b = mk('b');
       b.textContent = label;
       const v = mk('span');
@@ -4411,40 +7013,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     row('Verificação', h.monitor);
     row('Notificações', h.notif);
     row('Entrega', h.delivery);
-    row('Lembrete', prefs.reminderEnabled ? `A cada ${prefs.reminderMin} min enquanto houver não lidos` : 'Desligado');
-    const nDue = Object.keys(readDueTrack()).length;
-    row('Prazos', prefs.dueReminder ? `Véspera, dia e vencido, a partir das ${String(prefs.dueHour).padStart(2, '0')}:00 · ${nDue} ${nDue === 1 ? 'issue acompanhada' : 'issues acompanhadas'}` : 'Desligado');
-    const sn = mk('div');
-    sn.className = 'np-snooze';
-    const snKey = state.issueKey || getIssueKey();
-    const cur = snKey && readSnooze()[snKey];
-    const snTitle = mk('b');
-    snTitle.textContent = 'Lembrar desta issue';
-    sn.appendChild(snTitle);
-    const snRow = mk('div');
-    snRow.className = 'np-snooze-row';
-    if (cur && cur.at > Date.now()) {
-      const t = mk('span');
-      t.className = 'np-snooze-on';
-      t.textContent = `Lembrete ${fmtClock(cur.at).startsWith('amanhã') ? '' : 'às '}${fmtClock(cur.at)}`;
-      snRow.appendChild(t);
-      const c = mk('button');
-      c.type = 'button';
-      c.textContent = 'Cancelar';
-      c.addEventListener('click', (ev) => { ev.stopPropagation(); clearSnooze(); renderNotifyPopover(); });
-      snRow.appendChild(c);
-    } else {
-      [['m30', '30 min'], ['h1', '1 h'], ['h3', '3 h'], ['tomorrow', `Amanhã ${String(prefs.dueHour || 8).padStart(2, '0')}:00`]].forEach(([k, label]) => {
-        const b = mk('button');
-        b.type = 'button';
-        b.textContent = label;
-        b.dataset.snooze = k;
-        b.addEventListener('click', (ev) => { ev.stopPropagation(); setSnooze(k); renderNotifyPopover(); });
-        snRow.appendChild(b);
-      });
-    }
-    sn.appendChild(snRow);
-    body.appendChild(sn);
+
     const actions = mk('div');
     actions.className = 'np-actions';
     const btn = (label, onClick, primary) => {
@@ -4456,29 +7025,10 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       actions.appendChild(b);
       return b;
     };
-    if (!prefs.autoRefresh || !prefs.notifyEnabled) {
-      btn('Ativar notificações', () => {
-        if (!prefs.notifyEnabled) savePref('notifyEnabled', true);
-        if (!prefs.autoRefresh) {
-          savePref('autoRefresh', true);
-          auto.stopped = false;
-          auto.failures = 0;
-          scheduleAutoRefresh(0.5);
-        }
-        renderNotifyPopover();
-      }, true);
-    }
-    if (prefs.autoRefresh && prefs.notifyEnabled) {
-      btn('Desativar notificações', () => {
-        savePref('notifyEnabled', false);
-        renderNotifyPopover();
-      });
-    }
     if (sitePermission() !== 'unsupported') {
       btn('Enviar notificação de teste', () => runNotificationTest(), prefs.autoRefresh && prefs.notifyEnabled);
     }
     if (auto.stopped || auto.failures) btn('Verificar agora', () => refreshComments());
-    btn('Ajustes', () => { toggleNotifyPopover(false); toggleSettingsPanel(true); });
     body.appendChild(actions);
     if (notifyUi.asking) {
       const ask = mk('div');
@@ -4498,7 +7048,6 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         notifyUi.asking = false;
         notifyUi.showTips = false;
         updateNotifyIndicator();
-        renderNotifyPopover();
       });
       const no = mk('button');
       no.type = 'button';
@@ -4509,7 +7058,6 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         notifyUi.asking = false;
         notifyUi.showTips = true;
         updateNotifyIndicator();
-        renderNotifyPopover();
       });
       askActions.appendChild(yes);
       askActions.appendChild(no);
@@ -4544,24 +7092,26 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     pop.appendChild(body);
   }
   function toggleNotifyPopover(force) {
-    const pop = gid('uhub-notify-pop');
-    const isOpen = !!(pop && pop.classList.contains('uhub-open'));
-    const shouldOpen = force !== undefined ? force : !isOpen;
-    if (!shouldOpen) {
-      if (pop) pop.classList.remove('uhub-open');
-      notifyUi.showTips = false;
-      if (!pop || !isOpen) return;
-      const b = gid('uhub-notify-status');
-      if (b) b.setAttribute('aria-expanded', 'false');
-      return;
-    }
-    toggleSettingsPanel(false);
-    toggleMetaPopover(false);
-    renderNotifyPopover();
-    positionNotifyPopover();
-    ensureNotifyPopover().classList.add('uhub-open');
-    const b = gid('uhub-notify-status');
-    if (b) b.setAttribute('aria-expanded', 'true');
+    try {
+      const pop = gid('uhub-notify-pop');
+      const isOpen = !!(pop && pop.classList.contains('uhub-open'));
+      const shouldOpen = force !== undefined ? force : !isOpen;
+      const b = gid('uhub-remind-btn');
+      if (!shouldOpen) {
+        closeSnoozeCal(false);
+        if (pop) pop.classList.remove('uhub-open');
+        if (b) b.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      toggleSettingsPanel(false);
+      toggleMetaPopover(false);
+      renderNotifyPopover();
+      positionNotifyPopover();
+      ensureNotifyPopover().classList.add('uhub-open');
+      if (b) b.setAttribute('aria-expanded', 'true');
+      const f1 = q1('#uhub-notify-pop .np2-item, #uhub-notify-pop .np2-link');
+      if (f1) f1.focus({ preventScroll: true });
+    } catch (e) { notifLog(e); }
   }
   async function runNotificationTest() {
     const perm = sitePermission();
@@ -4571,7 +7121,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (sitePermission() === 'denied') {
       notifyUi.asking = false;
       notifyUi.showTips = true;
-      toggleNotifyPopover(true);
+      toggleSettingsPanel(true);
       updateNotifyIndicator();
       return;
     }
@@ -4583,7 +7133,8 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     );
     notifyUi.asking = true;
     notifyUi.showTips = false;
-    toggleNotifyPopover(true);
+    toggleSettingsPanel(true);
+    updateNotifyIndicator();
   }
   // Botao de alternar entre layout otimizado e o padrao do Jira na topbar (#uhub-settings-header-nav).
   // Ao desligar, desfaz o layout e mantem apenas este icone na topbar para poder reativar na aba atual.
@@ -4670,10 +7221,12 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const btn = gid('uhub-nav-toggle');
     if (!btn) return;
     const collapsed = document.documentElement.classList.contains('uhub-nav-collapsed');
-    const stalker = q1('header#stalker');
-    const top = stalker ? stalker.getBoundingClientRect().top + window.scrollY + 8 : 64;
-    btn.style.top = `${top}px`;
-    btn.style.left = collapsed ? `${NAV_COLLAPSED_WIDTH + 4}px` : '284px';
+    // botao fixo: sempre logo abaixo da topbar (a conta antiga somava a rolagem e o botao subia 34 px depois de carregar)
+    const hdr = gid('header');
+    const top = `${hdr ? Math.round(hdr.getBoundingClientRect().height) + 8 : 64}px`;
+    const left = collapsed ? `${NAV_COLLAPSED_WIDTH + 4}px` : '284px';
+    if (btn.style.top !== top) btn.style.top = top;
+    if (btn.style.left !== left) btn.style.left = left;
   }
   // Altura combinada da topbar do Jira (#header) + cabecalho da issue (header#stalker). A sidebar de
   // comentarios (e o painel de config) comecam exatamente onde esses dois terminam, para pertencer a mesma
@@ -4751,6 +7304,25 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   window.addEventListener('resize', () => { try { requestAnimationFrame(rmFit); } catch (e) { chatResizeLog(e); } });
   setInterval(() => { try { if (!document.hidden) rmFit(); } catch (e) { chatResizeLog(e); } }, 600);
+  // Faixa: observada desde que e criada. Mudou o conteudo (campo preenchido, avatar, valor trocado pelo Jira) ou o tamanho -> decide 1 linha ou 2 colunas na hora, antes da tela ser desenhada. Nao observa a classe da faixa (o proprio rmFit a troca: entraria em ciclo)
+  const rmFitWatch = { el: null, mo: null, ro: null };
+  function rmFitAttach() {
+    try {
+      const s = gid('uhub-review-meta');
+      if (!s || s === rmFitWatch.el) return;
+      rmFitWatch.el = s;
+      if (rmFitWatch.mo) rmFitWatch.mo.disconnect();
+      if (rmFitWatch.ro) rmFitWatch.ro.disconnect();
+      rmFitWatch.mo = new MutationObserver(() => { try { rmFit(); } catch (e) { chatResizeLog(e); } });
+      rmFitWatch.mo.observe(s, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+      if (typeof ResizeObserver === 'function') {
+        rmFitWatch.ro = new ResizeObserver(() => { try { rmFit(); } catch (e) { chatResizeLog(e); } });
+        rmFitWatch.ro.observe(s);
+      }
+      rmFit();
+    } catch (e) { chatResizeLog(e); }
+  }
+  try { new MutationObserver(rmFitAttach).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { chatResizeLog(e); }
   function watchHeaderHeight() {
     measureHeaderHeight();
     measureEdgeFix();
@@ -4776,8 +7348,12 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   let addCommentResizeObserver = null;
   function measureAddCommentHeight() {
     const addComment = gid('addcomment');
+    // campo aberto passa por cima da lista: o espaco reservado continua o do campo fechado
+    if (addComment && addComment.classList.contains('uhub-ac-open')) { placeMyAvatar(); return; }
     const h = addComment ? Math.round(addComment.getBoundingClientRect().height) : 0;
     document.documentElement.style.setProperty('--uhub-addcomment-h', `${h}px`);
+    // campo pronto e vazio: guarda a altura para reservar o espaco certo na proxima abertura
+    try { if (addComment && !addComment.classList.contains('uhub-ac-pre')) acSaveH(addComment); } catch (e) { acPreLog(e); }
     placeMyAvatar();
   }
   // ---------- Sua foto ao lado do novo comentario ----------
@@ -4822,8 +7398,8 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const free = br.left - ir.left;
     if (free < MY_AVATAR_SIZE + 8) { av.hidden = true; return; }
     av.hidden = false;
-    const left = `${Math.round(ir.left - ar.left - ac.clientLeft + (free - MY_AVATAR_SIZE) / 2)}px`;
-    const top = `${Math.round(br.top - ar.top - ac.clientTop + Math.max(0, (Math.min(br.height, 42) - MY_AVATAR_SIZE) / 2))}px`;
+    const left = `${Math.round(ir.left - ar.left - ac.clientLeft + ac.scrollLeft + (free - MY_AVATAR_SIZE) / 2)}px`;
+    const top = `${Math.round(br.top - ar.top - ac.clientTop + ac.scrollTop + Math.max(0, (Math.min(br.height, 42) - MY_AVATAR_SIZE) / 2))}px`;
     if (av.style.left !== left) av.style.left = left;
     if (av.style.top !== top) av.style.top = top;
   }
@@ -4883,7 +7459,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     revealOwnNewComment();
     scrollToNewestOnOpen();
     renderWaiting();
-    if (!gid('uhub-notify-status')) buildNotifyIndicator();
+    acPreKick();
+    ecVeilKick();
+    if (!gid('uhub-watch-btn')) buildToolbarActions();
     const stalker = q1('header#stalker');
     if (stalker !== observedStalker) {
       observedStalker = stalker;
@@ -5447,6 +8025,31 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       htmlClasses: document.documentElement.className,
     };
     try { s.type = getIssueType(); } catch {}
+    try {
+      const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), w: Math.round(b.width) }; };
+      const mainEl = q1('header#stalker .aui-page-header-main');
+      s.headerAlign = {
+        stalker: box(q1('header#stalker')),
+        pageHeader: box(q1('header#stalker .aui-page-header')),
+        headerInner: box(q1('header#stalker .aui-page-header-inner')),
+        headerImage: box(q1('header#stalker .aui-page-header-image')),
+        headerMain: box(mainEl),
+        summary: box(gid('summary-val')),
+        toolbar: box(q1('header#stalker .command-bar .ops-menus.aui-toolbar2')),
+        reviewMeta: box(gid('uhub-review-meta')),
+        pagerFilled: !!q1('#issue-header-pager *'),
+        mainPadR: mainEl ? getComputedStyle(mainEl).paddingRight : '',
+        split: document.documentElement.classList.contains('uhub-tb-split'),
+        btnMore: box(gid('opsbar-operations_more')),
+        btnRemind: box(gid('uhub-remind-btn')),
+        remindLabels: Array.from(qa('#uhub-remind-btn .tb-label > span')).map((s) => `${s.textContent.trim()}:${Math.round(s.getBoundingClientRect().width)}`),
+
+        remindArrow: remindArrowSync.info || null,
+
+
+
+      };
+    } catch (e) { try { diag({ kind: 'diag-header', msg: String(e && e.message || e) }); } catch {} }
     try { s.editor = captureEditorDiagnostic(); } catch {}
     try {
       s.attachmentsSel = {
@@ -5722,6 +8325,566 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       });
     }
   }
+  // ---------- Campo de comentario pronto na hora ----------
+  // O Jira so monta o editor ao clicar e o desmonta ao cancelar (~1 s a cada vez). Aqui ele e aberto ao carregar,
+  // velado e com a altura final ja reservada, e fica sempre aberto: Cancelar so limpa o texto. Depois de enviar,
+  // o Jira recria o campo e a reconciliacao o reabre do mesmo jeito, antes da tela ser pintada.
+  const AC_H_KEY = 'uhub-ac-ready-h3';
+  const acPre = { el: null, running: false, fails: 0, at: 0, ready: false, waiting: false, user: false };
+  // Altura real do conteudo do campo, sem a reserva (min-height) do script: a reserva mascarava o crescimento final
+  function acContentH(a) {
+    try {
+      const ar = a.getBoundingClientRect();
+      let bottom = ar.top;
+      Array.from(a.children).forEach((c) => {
+        if (c.classList.contains('uhub-me-avatar')) return;
+        const cs = getComputedStyle(c);
+        if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return;
+        const r = c.getBoundingClientRect();
+        if (r.bottom > bottom) bottom = r.bottom;
+      });
+      const st = getComputedStyle(a);
+      return Math.round(bottom - ar.top + a.scrollTop + parseFloat(st.paddingBottom || 0) + parseFloat(st.borderBottomWidth || 0));
+    } catch (e) { acPreLog(e); return 0; }
+  }
+  // Clique no campo antes de ele estar pronto: o Jira abre, e o script mantem velado ate o editor ficar pronto
+  function acPreOnClick(ev) {
+    try {
+      // cliques disparados pelo proprio script (abrir o formulario) nao sao da pessoa: nao mexem no foco nem abrem nada
+      if (!ev.isTrusted) return;
+      const st = gid('uhub-ac-stub');
+      const ac0 = acEl();
+      // botoes do desenho: Adicionar envia assim que o editor ficar pronto; Cancelar limpa o texto
+      let sb = null;
+      if (st && ac0 && !ac0.classList.contains('uhub-ac-live')) {
+        ac0.querySelectorAll(':scope > #uhub-ac-shell :is(.uhub-shell-submit, .uhub-shell-cancel)').forEach((b) => {
+          const r = b.getBoundingClientRect();
+          if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) sb = b;
+        });
+      }
+      if (sb) {
+        ev.preventDefault();
+        if (sb.classList.contains('uhub-shell-cancel')) { st.value = ''; st.blur(); acGeoShow(ac0, false); return; }
+        if (st.value.trim()) { acPre.sendAfter = true; showToast('Envio assim que o editor ficar pronto…', 2500); }
+        else st.focus({ preventScroll: true });
+        return;
+      }
+      // clique em qualquer outro ponto do campo enquanto o editor carrega: o cursor vai para a moldura, que ja aceita texto
+      if (st && ac0 && !ac0.classList.contains('uhub-ac-live') && ev.target && ev.target.closest && ev.target.closest('#addcomment') && st.offsetParent) {
+        if (ev.target !== st) st.focus({ preventScroll: true });
+        if (!ac0.classList.contains('uhub-ac-open')) acGeoShow(ac0, true);
+      }
+      if (!state.applied || acPre.running) return;
+      const t = ev.target;
+      if (!t || !t.closest || !t.closest('#addcomment') || acIsOpen()) return;
+      acPre.ready = true;
+      acPre.user = true;
+      acPreKick();
+    } catch (e) { acPreLog(e); }
+  }
+  try { document.addEventListener('click', acPreOnClick, true); } catch (e) { acPreLog(e); }
+  // Enquanto o editor monta escondido, o Jira foca o editor oculto (ao abrir e ao terminar de montar). O foco volta para onde a pessoa estava: nenhuma tecla vai para um campo invisivel
+  const acFocus = { last: null };
+  try {
+    document.addEventListener('focusin', (ev) => {
+      try {
+        const t = ev.target;
+        const a = acEl();
+        const hiddenPhase = !!(a && a.classList.contains('uhub-pinned-footer') && !a.classList.contains('uhub-ac-live'));
+        const inHidden = hiddenPhase && t && t !== document.body && a.contains(t) && t.id !== 'uhub-ac-stub';
+        if (!inHidden) { acFocus.last = t; return; }
+        const back = acFocus.last;
+        if (back && back !== t && back !== document.body && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+        else if (typeof t.blur === 'function') t.blur();
+
+      } catch (e) { acPreLog(e); }
+    }, true);
+  } catch (e) { acPreLog(e); }
+  // Abre assim que o Jira montou a pagina e o navegador respirou (sem esperar imagens e videos, que levavam ~8 s).
+  // Enquanto isso a moldura ja ocupa o lugar final e aceita texto.
+  function acPreGate() {
+    if (acPre.ready) return true;
+    if (acPre.waiting) return false;
+    acPre.waiting = true;
+    let fired = false;
+    const go = () => {
+      try {
+        if (fired) return;
+        fired = true;
+        const idle = () => { acPre.ready = true; acPre.waiting = false; acPreKick(); };
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(idle, { timeout: 300 });
+        else setTimeout(idle, 300);
+      } catch (e) { acPre.waiting = false; acPreLog(e); }
+    };
+    try {
+      if (document.readyState !== 'loading') go();
+      else { document.addEventListener('DOMContentLoaded', go, { once: true }); setTimeout(go, 15000); }
+    } catch (e) { acPre.waiting = false; acPreLog(e); }
+    return false;
+  }
+  function acPreLog(e) { try { diag({ kind: 'ac-pre', err: String((e && e.message) || e) }); } catch {} }
+  function acReadyH() {
+    try { const v = Number(GM_getValue(AC_H_KEY, 0)); return v > 40 && v < 800 ? v : 0; } catch (e) { return 0; }
+  }
+  function acSaveH(a) {
+    try {
+      if (!a || !a.isConnected || !acEditorReady() || normWiki((acTextarea() || {}).value)) return;
+      if (a.classList.contains('uhub-ac-open')) return;
+      const h = acContentH(a);
+      if (h <= 40 || h >= 800) return;
+      if (h !== acReadyH()) GM_setValue(AC_H_KEY, h);
+      document.documentElement.style.setProperty('--uhub-ac-ready-h', `${h}px`);
+    } catch (e) { acPreLog(e); }
+  }
+
+  // limpeza de dados antigos da investigacao (registro do gravador e desenho copiado do editor, ate ~1,3 MB guardados)
+  try { ['uhub-acrec-last', 'uhub-ac-shell'].forEach((k) => { if (GM_getValue(k, '')) GM_setValue(k, ''); }); } catch (e) { acPreLog(e); }
+
+
+  // Ctrl+Enter na moldura: envia assim que o editor ficar pronto (passando pela conferencia de sempre)
+  try {
+    document.addEventListener('keydown', (ev) => {
+      try {
+        if (!ev.target || ev.target.id !== 'uhub-ac-stub' || !isSubmitKey(ev)) return;
+        ev.preventDefault();
+        acPre.sendAfter = true;
+        showToast('Envio assim que o editor ficar pronto…', 2500);
+      } catch (e) { acPreLog(e); }
+    }, true);
+  } catch (e) { acPreLog(e); }
+  // ---------- Esqueleto por medidas (substitui a copia do editor) ----------
+  // Guarda so numeros (posicao e tamanho de cada parte do editor pronto), nunca HTML nem classes do Jira
+  const AC_GEO_KEY = 'uhub-ac-geo4';
+  // seguranca: se algo rolar o campo fechado por dentro, volta a zero e recoloca a foto
+  try {
+    document.addEventListener('scroll', (ev) => {
+      try {
+        const t = ev.target;
+        if (!t || t.id !== 'addcomment' || t.classList.contains('uhub-ac-open') || !t.scrollTop) return;
+        t.scrollTop = 0;
+        placeMyAvatar();
+      } catch (e) { acPreLog(e); }
+    }, true);
+  } catch (e) { acPreLog(e); }
+  let acGeoCache;
+  let acGeoOpenCache;
+  // medidas do campo ABERTO e vazio (barras, abas, area de 172 px, botoes), para o esqueleto aberto
+  const AC_GEO_OPEN_KEY = 'uhub-ac-geo-open1';
+  function acGeoRead(open) {
+    if (open) {
+      if (acGeoOpenCache === undefined) { try { acGeoOpenCache = JSON.parse(GM_getValue(AC_GEO_OPEN_KEY, '') || 'null'); } catch (e) { acGeoOpenCache = null; } }
+      return acGeoOpenCache;
+    }
+    if (acGeoCache === undefined) { try { acGeoCache = JSON.parse(GM_getValue(AC_GEO_KEY, '') || 'null'); } catch (e) { acGeoCache = null; } }
+    return acGeoCache;
+  }
+  function acGeoCapture(a, open) {
+    try {
+      if (!a || !a.isConnected || !a.classList.contains('uhub-ac-live') || !acEditorReady() || normWiki((acTextarea() || {}).value)) return;
+      const f = acIframe();
+      const fr = f ? f.getBoundingClientRect() : null;
+      if (!fr || !fr.height) return;
+      const ar = a.getBoundingClientRect();
+      if (a.classList.contains('uhub-ac-open') !== !!open || (open && acHasText())) return;
+      const ox = ar.left + a.clientLeft;
+      const oy = ar.top + a.clientTop - a.scrollTop;
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        return { x: Math.round(r.left - ox), y: Math.round(r.top - oy), w: Math.round(r.width), h: Math.round(r.height) };
+      };
+      const px = (v) => parseFloat(v) || 0;
+      const data = {
+        v: 2, w: Math.round(ar.width), h: Math.round(ar.height), open: !!open,
+        ta: box(f), area: box(f.closest('.tox-tinymce') || f),
+        bar: box(a.querySelector('.wiki-edit-toolbar')), tabs: box(a.querySelector('.editor-toggle-tabs')),
+        sub: box(gid('issue-comment-add-submit')), can: box(gid('issue-comment-add-cancel')),
+        foto: box(a.querySelector(':scope > .uhub-me-avatar')),
+        tools: Array.from(a.querySelectorAll('.wiki-edit-toolbar button, .wiki-edit-toolbar a.aui-button')).map(box).filter(Boolean).slice(0, 30),
+        tp: '8px 10px 0 10px', fs: '14px', ff: '', lh: '', col: '',
+      };
+      const b = acEditorBody();
+      if (b) {
+        const bs = b.ownerDocument.defaultView.getComputedStyle(b);
+        data.tp = `${px(bs.marginTop) + px(bs.paddingTop)}px ${px(bs.marginRight) + px(bs.paddingRight)}px 0 ${px(bs.marginLeft) + px(bs.paddingLeft)}px`;
+        data.fs = bs.fontSize; data.ff = bs.fontFamily; data.lh = bs.lineHeight; data.col = bs.color;
+      }
+      const json = JSON.stringify(data);
+      const gk = open ? AC_GEO_OPEN_KEY : AC_GEO_KEY;
+      if (GM_getValue(gk, '') !== json) GM_setValue(gk, json);
+      if (open) acGeoOpenCache = data; else acGeoCache = data;
+    } catch (e) { acPreLog(e); }
+  }
+  function acGeoApply(a, stub, data) {
+    try {
+      if (a.querySelector(':scope > #uhub-ac-shell')) return;
+      const d = data !== undefined ? data : acGeoRead(false);
+      if (!d || d.v !== 2 || !d.ta) return;
+      const w = a.getBoundingClientRect().width;
+      if (!w || Math.abs(w - d.w) > 2) return;
+      const el = mk('div');
+      el.id = 'uhub-ac-shell';
+      el.setAttribute('aria-hidden', 'true');
+      el.inert = true;
+      const add = (bx, cls, tag, txt) => {
+        if (!bx) return null;
+        const n = mk(tag || 'div');
+        n.className = `uhub-sk ${cls}`;
+        Object.assign(n.style, { left: `${bx.x}px`, top: `${bx.y}px`, width: `${bx.w}px`, height: `${bx.h}px` });
+        if (txt) n.textContent = txt;
+        el.appendChild(n);
+        return n;
+      };
+      add(d.bar, 'uhub-sk-bar');
+      (d.tools || []).forEach((t) => add(t, 'uhub-sk-tool'));
+      add(d.area, 'uhub-sk-area');
+      add(d.tabs, 'uhub-sk-tabs');
+      add(d.sub, 'uhub-sk-btn uhub-sk-primary uhub-shell-submit', 'div', 'Adicionar');
+      add(d.can, 'uhub-sk-btn uhub-shell-cancel', 'div', 'Cancelar');
+      const fotoBox = d.foto ? { x: Math.max(0, d.foto.x), y: d.open ? d.foto.y : Math.round(d.ta.y + Math.max(0, (Math.min(d.ta.h, 42) - 32) / 2)), w: 32, h: 32 } : null;
+      const foto = add(fotoBox, 'uhub-sk-foto', 'img');
+      if (foto) { foto.alt = ''; const src = myAvatarSrc(); if (src) foto.src = src; }
+      a.insertBefore(el, stub);
+      stub.classList.add('uhub-ac-stub-shell');
+      stub.placeholder = '';
+      Object.assign(stub.style, { top: `${d.ta.y}px`, left: `${d.ta.x}px`, width: `${d.ta.w}px`, height: `${d.ta.h}px`, padding: d.tp, fontSize: d.fs });
+      if (d.ff) stub.style.fontFamily = d.ff;
+      if (d.lh) stub.style.lineHeight = d.lh;
+      if (d.col) stub.style.color = d.col;
+    } catch (e) { acPreLog(e); }
+  }
+  // Editor ainda carregando: troca no mesmo quadro o esqueleto fechado pelo aberto (ou o contrario). O campo nasce no tamanho final e o editor real assume o lugar sem salto
+  function acGeoShow(a, open) {
+    try {
+      if (!a || a.classList.contains('uhub-ac-live') || !a.classList.contains('uhub-pinned-footer')) return false;
+      const stub = a.querySelector(':scope > #uhub-ac-stub');
+      if (!stub) return false;
+      const d = acGeoRead(!!open);
+      const w = a.getBoundingClientRect().width;
+      const fits = !!(d && d.v === 2 && d.ta && w && Math.abs(w - d.w) <= 2 && (!open || d.h > 40));
+      // sem medidas do campo aberto (primeira vez): abre quando o editor ficar pronto
+      if (open && !fits) return false;
+      if (open) document.documentElement.style.setProperty('--uhub-ac-open-h', `${d.h}px`);
+      if (fits) {
+        const old = a.querySelector(':scope > #uhub-ac-shell');
+        if (old) old.remove();
+        acGeoApply(a, stub, d);
+      }
+      a.classList.toggle('uhub-ac-open', !!open);
+      placeMyAvatar();
+      return true;
+    } catch (e) { acPreLog(e); return false; }
+  }
+  // digitar na moldura (inclusive chegando por Tab) tambem abre
+  try {
+    document.addEventListener('input', (ev) => {
+      try {
+        const t = ev.target;
+        if (!t || t.id !== 'uhub-ac-stub' || !t.value.trim()) return;
+        const a = acEl();
+        if (a && !a.classList.contains('uhub-ac-open')) acGeoShow(a, true);
+      } catch (e) { acPreLog(e); }
+    }, true);
+  } catch (e) { acPreLog(e); }
+  // ---------- Campo fechado/aberto: barras so aparecem com o campo aberto ----------
+  const acUser = { at: 0 };
+  const acFrames = new WeakSet();
+  const AC_KEEP_OPEN = '#addcomment, .aui-layer, .aui-dropdown2, aui-dropdown-menu, .tox, .tox-tinymce-aux, aui-inline-dialog, .aui-inline-dialog, .ajs-layer, #uhub-sendcheck, .jira-dialog, .aui-blanket, section[role="dialog"], #uhub-beta-viewer, .uhub-reply-btn, .uhub-att-cite';
+  function acHasText() {
+    try { return !!normWiki((acTextarea() || {}).value) || (acMode() !== 'source' && bodyHasAnyText()); } catch (e) { return false; }
+  }
+  function acSetOpen(on) {
+    try {
+      const a = acEl();
+      if (!a || !!on === a.classList.contains('uhub-ac-open')) return;
+      a.classList.toggle('uhub-ac-open', !!on);
+      placeMyAvatar();
+      // abriu vazio: guarda as medidas do campo aberto para o esqueleto aberto da proxima carga
+      if (on) requestAnimationFrame(() => requestAnimationFrame(() => { try { acGeoCapture(a, true); } catch (e) { acPreLog(e); } }));
+      // fechou: atualiza as medidas do campo compacto para a proxima carga
+      if (!on) setTimeout(() => { try { acSaveH(a); acGeoCapture(a); } catch (e) { acPreLog(e); } }, 300);
+    } catch (e) { acPreLog(e); }
+  }
+  function acSyncOpen() {
+    const a = acEl();
+    if (a && a.classList.contains('uhub-ac-live') && !a.classList.contains('uhub-ac-open') && acHasText()) acSetOpen(true);
+  }
+  // cliques e teclas dentro do editor (outro documento) tambem abrem o campo
+  function acWatchFrame() {
+    try {
+      const b = acEditorBody();
+      const d = b && b.ownerDocument;
+      if (!d || acFrames.has(d)) return;
+      acFrames.add(d);
+      const go = (ev) => { if (ev.isTrusted) { acUser.at = Date.now(); acSetOpen(true); } };
+      d.addEventListener('pointerdown', go, true);
+      d.addEventListener('keydown', go, true);
+    } catch (e) { acPreLog(e); }
+  }
+  try {
+    window.addEventListener('keydown', (ev) => { if (ev.isTrusted) acUser.at = Date.now(); }, true);
+    document.addEventListener('pointerdown', (ev) => {
+      try {
+        if (!ev.isTrusted || !state.applied) return;
+        acUser.at = Date.now();
+        const a = acEl();
+        if (!a) return;
+        if (!a.classList.contains('uhub-ac-live')) {
+          // editor ainda carregando: clique no campo abre o esqueleto aberto na hora; clique fora (sem texto) fecha
+          const t0 = ev.target;
+          const st0 = a.querySelector(':scope > #uhub-ac-stub');
+          if (t0 && t0.closest && t0.closest('#addcomment')) { if (!a.classList.contains('uhub-ac-open')) acGeoShow(a, true); }
+          else if (a.classList.contains('uhub-ac-open') && !(st0 && st0.value.trim()) && !(t0 && t0.closest && t0.closest(AC_KEEP_OPEN))) acGeoShow(a, false);
+          return;
+        }
+        const t = ev.target;
+        if (t && t.closest && t.closest('#addcomment')) { acSetOpen(true); return; }
+        if (!a.classList.contains('uhub-ac-open') || (t && t.closest && t.closest(AC_KEEP_OPEN))) return;
+        if (!acHasText()) acSetOpen(false);
+      } catch (e) { acPreLog(e); }
+    }, true);
+    // foco por teclado (Tab) abre; foco dado pelo proprio Jira, sem acao da pessoa, nao abre
+    document.addEventListener('focusin', (ev) => {
+      try {
+        const a = acEl();
+        if (!a || !a.classList.contains('uhub-ac-live') || Date.now() - acUser.at > 1000) return;
+        if (ev.target && a.contains(ev.target) && ev.target.id !== 'uhub-ac-stub') acSetOpen(true);
+      } catch (e) { acPreLog(e); }
+    }, true);
+  } catch (e) { acPreLog(e); }
+  // Moldura no tamanho final do campo enquanto o editor carrega; se o Jira recriar o campo, o texto vai junto
+  function acStub(a) {
+    let s = a.querySelector(':scope > #uhub-ac-stub');
+    if (s) return s;
+    const old = gid('uhub-ac-stub');
+    s = mk('textarea');
+    s.id = 'uhub-ac-stub';
+    s.placeholder = 'Escreva um comentário…';
+    s.setAttribute('aria-label', 'Novo comentário (o editor termina de carregar sozinho)');
+    if (old) { s.value = old.value; old.remove(); }
+    a.appendChild(s);
+    acGeoApply(a, s);
+    return s;
+  }
+  function acPreKick() {
+    try {
+      if (!state.applied) return;
+      const a = acEl();
+      if (!a) return;
+      const live = a.classList.contains('uhub-ac-live');
+      if (!live) {
+        const s0 = acStub(a);
+        // largura da coluna ainda mudando: tenta de novo ate o esqueleto encaixar
+        if (s0 && !a.querySelector(':scope > #uhub-ac-shell')) acGeoApply(a, s0, acGeoRead(a.classList.contains('uhub-ac-open')));
+      }
+      if (acPre.running) return;
+      if (document.documentElement.classList.contains('uhub-comments-collapsed')) return;
+      if (acPre.el !== a) { acPre.el = a; acPre.fails = 0; acPre.at = 0; }
+      const stub = a.querySelector(':scope > #uhub-ac-stub');
+      const hasText = !!(stub && stub.value.trim());
+      if (acIsOpen()) {
+        if (acEditorReady() && !hasText) { if (!live) a.classList.add('uhub-ac-live'); return; }
+        if (live) return;
+        // aberto por outro caminho (botao Comentar da barra, rascunho): termina velado, sem roubar o foco
+        acPre.user = 'auto';
+      } else {
+        if (live && acPre.fails < 3) {
+          // o Jira fechou o formulario (depois de enviar): volta inteiro ao campo fechado no mesmo quadro (antes ficava marcado como aberto, com altura solta)
+          a.classList.remove('uhub-ac-live', 'uhub-ac-open');
+          const osh = a.querySelector(':scope > #uhub-ac-shell');
+          if (osh) osh.remove();
+          const s1 = acStub(a);
+          if (s1 && !a.querySelector(':scope > #uhub-ac-shell')) acGeoApply(a, s1);
+          placeMyAvatar();
+        }
+        if (!acPreGate()) return;
+      }
+      if (acPre.fails >= 3) { if (!a.classList.contains('uhub-ac-live')) a.classList.add('uhub-ac-live'); return; }
+      if (Date.now() - acPre.at < 2000) return;
+      acPre.running = true;
+      acPre.at = Date.now();
+      const h = acReadyH();
+      if (h) document.documentElement.style.setProperty('--uhub-ac-ready-h', `${h}px`);
+      a.classList.add('uhub-ac-pre');
+      enqueueEditorOp(() => acPreOpen(a));
+    } catch (e) { acPre.running = false; acPreLog(e); }
+  }
+  // Devolve o foco para onde estava: o campo fica pronto, mas nao rouba o teclado
+  function acPreBlur(prev) {
+    try {
+      const a = acEl();
+      const act = document.activeElement;
+      if (!a || !act || !a.contains(act)) return;
+      if (prev && prev !== act && prev !== document.body && prev.isConnected && !a.contains(prev) && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
+      else if (typeof act.blur === 'function') act.blur();
+    } catch (e) { acPreLog(e); }
+  }
+  async function acPreOpen(a) {
+    const t0 = performance.now();
+    const prev = document.activeElement;
+    const sx = window.scrollX;
+    const sy = window.scrollY;
+    const how = acPre.user;
+    acPre.user = false;
+    const user = !!how;
+    let touched = how === true;
+    let inside = how === true;
+    const mark = (ev) => {
+      touched = true;
+      try { const t = ev && ev.target; if (ev.type === 'pointerdown' && t && t.closest && t.closest('#addcomment')) inside = true; } catch (e) { acPreLog(e); }
+    };
+    const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    let ok = false;
+    try {
+      evs.forEach((t) => window.addEventListener(t, mark, { capture: true, passive: true }));
+      if (a !== acEl() || !state.applied) return;
+      if (user) {
+        // o Jira ja foi acionado (clique na moldura, botao da barra ou rascunho): so espera, sem clicar de novo
+        await waitFor(acIsOpen, 300, 30);
+        ok = acIsOpen() ? !!(await waitFor(acEditorReady, 12000, 50)) : await openCommentForm();
+        if (ok) watchEditorKeys();
+      } else ok = await openCommentForm();
+      // o Jira ainda pode estar montando: segue velado ate ficar pronto (limite total de 12 s)
+      if (!ok && a === acEl() && acIsOpen()) ok = !!(await waitFor(acEditorReady, Math.max(0, 12000 - (performance.now() - t0)), 50));
+      let typed = '';
+      if (ok) {
+        await waitEditorSettled(500);
+        // so revela quando a area de escrita ja tem a altura final e tudo ficou parado (o Jira encaixa a barra e a area por ultimo; revelar antes fazia o campo crescer na frente da pessoa)
+        let target = 0;
+        let last = '';
+        let since = performance.now();
+        const t1 = performance.now();
+        let fh = 0;
+        while (performance.now() - t1 < 8000) {
+          // campo aberto durante o carregamento: a area final e a do editor aberto
+          try { const sd = acGeoRead(a.classList.contains('uhub-ac-open')); target = sd && sd.ta && sd.ta.h > 20 ? sd.ta.h : 0; } catch (e) { target = 0; }
+          const f = acIframe();
+          fh = f ? Math.round(f.getBoundingClientRect().height) : 0;
+          const key = `${acContentH(a)}|${fh}`;
+          if (key !== last) { last = key; since = performance.now(); }
+          else {
+            const still = performance.now() - since;
+            const tall = acMode() !== 'wysiwyg' || fh > 20;
+            const sized = !target || acMode() !== 'wysiwyg' || Math.abs(fh - target) <= 6 || still >= 900;
+            if (tall && sized && still >= 300) break;
+          }
+          await sleep(40);
+        }
+        // texto digitado na moldura: entra direto no editor (sem trocar de modo), e no mesmo instante o editor real assume o lugar e recebe o cursor. Nenhuma tecla se perde no caminho
+        const stub = a.querySelector(':scope > #uhub-ac-stub');
+        const stubFocused = !!(stub && document.activeElement === stub);
+        if (stubFocused) { touched = true; inside = true; }
+        typed = stub ? stub.value.replace(/\s+$/, '') : '';
+        if (typed) {
+          let moved = false;
+          const ed = tinyEditor();
+          const cur = normWiki((acTextarea() || {}).value);
+
+          if (!acPre.draftWiki && !cur && acMode() !== 'source' && ed && typeof ed.setContent === 'function' && typeof ed.insertContent === 'function') {
+            try {
+              const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ {2}/g, ' \u00a0');
+              ed.setContent('');
+              ed.insertContent(typed.split('\n').map((l) => `<p>${l ? esc(l) : '<br>'}</p>`).join(''));
+              try { ed.fire('input'); ed.fire('change'); } catch (e) { acPreLog(e); }
+              moved = true;
+            } catch (e) { acPreLog(e); }
+          }
+          if (!moved) {
+            // rascunho (ou texto com formatacao wiki): passa pelo conversor do Jira ainda por baixo do veu; a moldura segue aceitando teclas
+            const hadFocus = document.activeElement === stub;
+            moved = !!(await replaceCommentWiki(cur ? `${typed}\n${cur}` : typed));
+            if (hadFocus && document.activeElement !== stub) stub.focus({ preventScroll: true });
+            // o que foi digitado durante a passagem entra no fim
+            const extra = stub.value.startsWith(typed) ? stub.value.slice(typed.length) : '';
+            if (moved && extra.trim()) {
+              try {
+                const e2 = tinyEditor();
+                if (e2 && typeof e2.insertContent === 'function' && acMode() !== 'source') {
+                  e2.selection.select(e2.getBody(), true);
+                  e2.selection.collapse(false);
+                  e2.insertContent(extra.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>'));
+                } else if (acTextarea()) writeSourceText(acTextarea().value + extra);
+              } catch (e) { acPreLog(e); }
+            }
+          }
+          acPre.draftWiki = '';
+          if (moved) { stub.value = ''; touched = true; inside = true; }
+        }
+        a.classList.remove('uhub-ac-pre');
+        a.classList.add('uhub-ac-live');
+        if (typed || stubFocused || a.classList.contains('uhub-ac-open')) acSetOpen(true);
+        acWatchFrame();
+      }
+      if (!touched) {
+        acPreBlur(prev);
+        if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
+      } else if (ok && inside) {
+        try {
+          const ed = tinyEditor();
+          if (acMode() !== 'source' && ed && typeof ed.focus === 'function') {
+            ed.focus();
+            if (typed && ed.selection && typeof ed.getBody === 'function') { ed.selection.select(ed.getBody(), true); ed.selection.collapse(false); }
+          } else if (acTextarea()) acTextarea().focus({ preventScroll: true });
+        } catch (e) { acPreLog(e); }
+      }
+      acPre.fails = ok ? 0 : acPre.fails + 1;
+      if (ok && acPre.sendAfter) {
+        acPre.sendAfter = false;
+        waitFor(() => normWiki((acTextarea() || {}).value), 2000, 40).then(() => { try { const sb = gid('issue-comment-add-submit'); if (sb) sb.click(); } catch (e) { acPreLog(e); } });
+      }
+      // so falhas ficam no diagnostico
+      if (!ok) { try { diag({ kind: 'ac-pre', ok: false, how: how || 'auto-load', editor: captureEditorDiagnostic() }); } catch (e) { acPreLog(e); } }
+    } catch (e) { acPre.fails += 1; acPreLog(e); }
+    finally {
+      acPre.running = false;
+      try { evs.forEach((t) => window.removeEventListener(t, mark, { capture: true, passive: true })); } catch (e) { acPreLog(e); }
+      // texto da moldura que nao conseguiu entrar no editor: guardado como rascunho, nada se perde
+      try {
+        const stub = a.querySelector(':scope > #uhub-ac-stub');
+        const left = stub ? stub.value.trim() : '';
+        if (left && state.issueKey) {
+          writeDrafts((all) => { all[state.issueKey] = { wiki: left, at: Date.now() }; });
+          stub.value = '';
+          showToast('Seu texto foi guardado como rascunho', 3000);
+        }
+      } catch (e) { acPreLog(e); }
+      requestAnimationFrame(() => {
+        try {
+          a.classList.remove('uhub-ac-pre'); a.classList.add('uhub-ac-live'); acSaveH(a); setTimeout(() => { try { acGeoCapture(a, a.classList.contains('uhub-ac-open')); } catch (e) { acPreLog(e); } }, 700);
+
+        } catch (e) { acPreLog(e); }
+      });
+    }
+  }
+  // Cancelar: limpa o texto sem desmontar o editor. Se nao der para limpar com seguranca, deixa o Jira cancelar
+  // normalmente e o campo e reaberto em segundo plano.
+  function acKeepOnCancel(ev) {
+    try {
+      if (!state.applied || !acEditorReady()) return false;
+      const ta = acTextarea();
+      if (!ta) return false;
+      if (acMode() === 'wysiwyg') {
+        const ed = tinyEditor();
+        if (!ed || typeof ed.setContent !== 'function') { acPre.at = 0; return false; }
+        ed.setContent('');
+        try { if (ed.undoManager && typeof ed.undoManager.clear === 'function') ed.undoManager.clear(); } catch (e) { acPreLog(e); }
+        try { ed.fire('change'); ed.fire('input'); } catch (e) { acPreLog(e); }
+      }
+      ta.value = '';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      const f = gid('issue-comment-add');
+      if (f) f.classList.remove('dirty');
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      const act = document.activeElement;
+      const a = acEl();
+      if (a && act && a.contains(act) && typeof act.blur === 'function') act.blur();
+      acSetOpen(false);
+      return true;
+    } catch (e) { acPreLog(e); acPre.at = 0; return false; }
+  }
   // Caminho garantido: marca no cursor -> modo Texto -> troca pela mencao -> Visual
   async function mentionViaConverter(user, display) {
     if (!acIsOpen()) return false;
@@ -5802,6 +8965,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       showToast('Não há campo de comentário nesta issue', 3000);
       return 'noform';
     }
+    try { acSetOpen(true); } catch (e) { acPreLog(e); }
     let slowShown = false;
     const slowT = setTimeout(() => { slowShown = true; showToast(`Inserindo ${refLabel(user)}…`, 8000); }, 1500);
     let res = false;
@@ -5816,6 +8980,122 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   // Cancelar/enviar o comentario encerra qualquer insercao em andamento
   let editorGen = 0;
+
+  // ---------- Janela de editar comentario sem salto ----------
+  // O Jira busca o formulario no servidor e monta o editor a cada abertura; a barra de botoes descia 175 px na
+  // frente da pessoa. O CSS deixa a janela invisivel ate aqui confirmarmos editor pronto e tamanho estavel.
+  const ecW = { running: false };
+  function ecVeilLog(e) { try { diag({ kind: 'ec-veil', err: String((e && e.message) || e) }); } catch {} }
+  // Veu da janela de edicao: ligado no clique em Editar (antes do Jira montar a janela) e desligado quando o editor fica pronto
+  let ecTok = 0;
+  let ecPoll = null;
+  function ecOpening(on) {
+    try {
+      const root = document.documentElement;
+      clearInterval(ecPoll);
+      ecPoll = null;
+      if (!on) { root.classList.remove('uhub-ec-opening'); return; }
+      root.classList.add('uhub-ec-opening');
+      ecTok += 1;
+      const tok = ecTok;
+      // seguranca: se algo falhar, a janela aparece sozinha em ate 7 s
+      setTimeout(() => { try { if (tok === ecTok) root.classList.remove('uhub-ec-opening'); } catch (e) { ecVeilLog(e); } }, 7000);
+      // o Jira pode exibir a janela so trocando atributos (sem nova montagem): confere de perto ate ela ficar pronta
+      ecPoll = setInterval(() => {
+        try {
+          if (!root.classList.contains('uhub-ec-opening')) { clearInterval(ecPoll); ecPoll = null; return; }
+          ecVeilKick();
+        } catch (e) { ecVeilLog(e); }
+      }, 50);
+    } catch (e) { ecVeilLog(e); }
+  }
+  try {
+    document.addEventListener('pointerdown', (ev) => {
+      try {
+        if (!state.applied || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        const a = ev.target && ev.target.closest ? ev.target.closest('a.edit-comment, a[id^="edit_comment_"], a[href*="EditComment"]') : null;
+        if (a) ecOpening(true);
+      } catch (e) { ecVeilLog(e); }
+    }, true);
+  } catch (e) { ecVeilLog(e); }
+  function ecEditorOf(dlg) {
+    try {
+      const tm = pageWin().tinymce;
+      const rich = dlg.querySelector('rich-editor[id]');
+      return tm && rich && typeof tm.get === 'function' ? tm.get(rich.id) : null;
+    } catch (e) { return null; }
+  }
+  function ecVeilKick() {
+    try {
+      if (ecW.running) return;
+      const d = gid('edit-comment');
+      if (!d) return;
+      const r0 = d.getBoundingClientRect();
+      const shown = r0.width > 0 && r0.height > 0;
+      // janela fechada: tira a marca; cada abertura traz um formulario novo (textarea nova) e nasce velada
+      if (!shown) { if (d.classList.contains('uhub-ec-ready')) d.classList.remove('uhub-ec-ready'); return; }
+      const ta0 = d.querySelector('textarea');
+      if (!ta0 || ta0 === ecW.doneTa) return;
+      if (d.classList.contains('uhub-ec-ready')) d.classList.remove('uhub-ec-ready');
+      ecOpening(true);
+      ecW.running = true;
+      const t0 = performance.now();
+      let last = '';
+      let since = t0;
+      const done = (why) => {
+        ecW.running = false;
+        try {
+          const cur = gid('edit-comment');
+          if (!cur) return;
+          cur.classList.add('uhub-ec-ready');
+          ecW.doneTa = cur.querySelector('textarea');
+          ecOpening(false);
+          if (why === 'ok') {
+            const ta = cur.querySelector('textarea');
+            const sel = cur.querySelector('.editor-toggle-tabs li.aui-nav-selected[data-mode]');
+            const m = sel ? sel.getAttribute('data-mode') : '';
+            const ed = ecEditorOf(cur);
+            if (m !== 'source' && ed && typeof ed.focus === 'function') ed.focus();
+            else if (ta && document.activeElement !== ta) ta.focus({ preventScroll: true });
+          }
+          // so falhas (tempo esgotado) ficam no diagnostico
+          if (why !== 'ok') diag({ kind: 'ec-veil', end: why });
+        } catch (e) { ecVeilLog(e); }
+      };
+      const tick = () => {
+        try {
+          const dlg = gid('edit-comment');
+          if (!dlg) { ecW.running = false; return; }
+          const r = dlg.getBoundingClientRect();
+          // fechada antes de ficar pronta: para sem marcar
+          if (!(r.width > 0 && r.height > 0)) { ecW.running = false; return; }
+          if (performance.now() - t0 > 6000) { done('timeout'); return; }
+          const ta = dlg.querySelector('textarea');
+          const sel = dlg.querySelector('.editor-toggle-tabs li.aui-nav-selected[data-mode]');
+          const m = sel ? sel.getAttribute('data-mode') : '';
+          const f = dlg.querySelector('iframe');
+          let ready = false;
+          if (ta && !ta.disabled) {
+            if (!dlg.querySelector('.jira-wikifield, rich-editor, .editor-toggle-tabs') || m === 'source') ready = true;
+            else if (f) {
+              let body = null;
+              try { body = f.contentDocument ? f.contentDocument.body : null; } catch (e) { body = null; }
+              let tm = null;
+              try { tm = pageWin().tinymce; } catch (e) { tm = null; }
+              const ed = ecEditorOf(dlg);
+              ready = !!(body && (!tm || (ed && ed.initialized !== false)));
+            }
+          }
+          const fh = f ? Math.round(f.getBoundingClientRect().height) : 0;
+          const key = `${Math.round(r.top)}|${Math.round(r.height)}|${fh}`;
+          if (key !== last) { last = key; since = performance.now(); }
+          else if (ready && (m !== 'wysiwyg' || fh > 20) && performance.now() - since >= 300) { done('ok'); return; }
+        } catch (e) { ecVeilLog(e); done('erro'); return; }
+        setTimeout(tick, 40);
+      };
+      tick();
+    } catch (e) { ecW.running = false; ecVeilLog(e); }
+  }
   const cancelled = (gen) => gen !== editorGen || !acIsOpen();
   async function mentionUserInner(user, display, log, gen) {
     const wasOpen = acIsOpen();
@@ -6227,6 +9507,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     el.classList.add('uhub-new-comment');
   }
   function onSubmitIntent() {
+
     editorGen += 1;
     closeSendCheck();
     ownPost = { at: Date.now(), before: new Set(domCommentIds(scrollAreaEl())) };
@@ -6244,6 +9525,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       closeSendCheck();
       discardDraft();
       draft.suspendUntil = Date.now() + 3000;
+      acKeepOnCancel(ev);
     } else if (t.closest('#issue-comment-add-submit')) {
       onSubmitIntent();
     }
@@ -6254,7 +9536,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function onDocKeyForDraft(ev) {
     if (ev.defaultPrevented) return;
-    if (isSubmitKey(ev) && ev.target && ev.target.closest && ev.target.closest('#addcomment')) onSubmitIntent();
+    if (isSubmitKey(ev) && ev.target && ev.target.id !== 'uhub-ac-stub' && ev.target.closest && ev.target.closest('#addcomment')) onSubmitIntent();
   }
   // Atalhos de envio digitados DENTRO do editor visual (outro documento)
   function watchEditorKeys() {
@@ -6609,6 +9891,19 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       return;
     }
     if (acIsOpen() && normWiki(acTextarea().value)) return;
+    // campo ainda carregando: o rascunho aparece na hora na moldura e entra no editor quando ele fica pronto (abrir o editor a parte roubava o foco e segurava a troca por segundos)
+    const a0 = acEl();
+    if (state.applied && a0 && a0.classList.contains('uhub-pinned-footer') && !a0.classList.contains('uhub-ac-live')) {
+      const s0 = acStub(a0);
+      if (!s0.value.trim()) {
+        s0.value = d.wiki;
+        acPre.draftWiki = d.wiki;
+        draft.lastSaved = normWiki(d.wiki);
+        const tt = new Date(d.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        showToast(`Rascunho restaurado (${tt})`, 3500);
+      }
+      return;
+    }
     draft.busy = true;
     try {
       if (!(await openCommentForm())) return;
@@ -6632,7 +9927,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     document.addEventListener('click', onDocClickForDraft, true);
     document.addEventListener('keydown', onDocKeyForDraft, true);
     window.addEventListener('pagehide', onPageHideForDraft);
-    draft.timer = setInterval(() => { draftTick(false); if (acIsOpen()) watchEditorKeys(); }, 1000);
+    draft.timer = setInterval(() => { draftTick(false); if (acIsOpen()) watchEditorKeys(); try { acWatchFrame(); acSyncOpen(); } catch (e) { acPreLog(e); } }, 1000);
     const t0 = Date.now();
     const waitBaseline = () => {
       if (!state.applied) return;
@@ -8652,6 +11947,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     bv.open = true;
     document.documentElement.classList.add('uhub-beta-open');
     bvSelectImage(target.id, 'single');
+    bvSpotStart();
   }
 
   function openBetaViewerCompare(selectedIds) {
@@ -8672,6 +11968,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     bv.open = true;
     document.documentElement.classList.add('uhub-beta-open');
     bvRender();
+    bvSpotStart();
   }
 
   function bvSelectImage(imageId, requestedMode) {
@@ -8898,9 +12195,17 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (!el || el.hidden) return;
     const prevBtn = el.querySelector('.bv-side-prev');
     const nextBtn = el.querySelector('.bv-side-next');
-    if (!prevBtn || !nextBtn) return;
     const stg = el.querySelector('.bv-stage');
     const sr = stg ? stg.getBoundingClientRect() : null;
+    if (!prevBtn || !nextBtn) {
+      try {
+        if (sr) {
+          el.style.setProperty('--bv-nav-x', `${Math.round(sr.left + sr.width / 2)}px`);
+          el.style.setProperty('--bv-nav-y', `${Math.round(sr.bottom - 54)}px`);
+        }
+      } catch {}
+      return;
+    }
     const midY = sr && sr.height > 0 ? Math.round(sr.top + sr.height / 2) : Math.round(window.innerHeight / 2);
     [prevBtn, nextBtn].forEach((b) => {
       const S = (k, v) => b.style.setProperty(k, v, 'important');
@@ -9887,8 +13192,11 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     nextBtn.disabled = items.length <= 1;
     nextBtn.addEventListener('click', () => { if (!bvStepCompareB(1)) bvSelectImage(items[(idx + 1) % items.length].id); });
 
-    stage.appendChild(prevBtn);
-    stage.appendChild(nextBtn);
+    // Setas so com 2 ou mais itens navegaveis (imagens de zip contam). Com 1 item elas nem sao criadas.
+    if (items.length > 1) {
+      stage.appendChild(prevBtn);
+      stage.appendChild(nextBtn);
+    }
     let bvDownAt = null;
     stage.addEventListener('mousedown', (ev) => {
       bvDownAt = (ev.target === stage && ev.offsetX < stage.clientWidth && ev.offsetY < stage.clientHeight) ? { x: ev.clientX, y: ev.clientY } : null;
@@ -10210,7 +13518,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     acts.appendChild(focusBtn);
     acts.appendChild(closeBtn);
     top.appendChild(acts);
-    // Botoes so de icone: com o mouse em cima por mais de 3s, expandem e mostram o texto
+    // Botoes so de icone: com o mouse em cima por mais de 1,5s, expandem e mostram o texto
     try {
       Array.from(top.querySelectorAll('.bv-ico')).forEach((b) => {
         let wait = null, done = null, open = false, w0 = 0, m0 = 0, tgt = 0, lbl = null;
@@ -10271,7 +13579,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
             clearTimeout(done);
             if (open) { grow(); return; }
             clearTimeout(wait);
-            wait = setTimeout(expand, 3000);
+            wait = setTimeout(expand, 1500);
           } catch (e) { bvActLog(e); }
         });
         b.addEventListener('mouseleave', shrink);
@@ -10883,6 +14191,85 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       bvApplyZoomToStage(el, true);
     }
   }, true);
+  // Rolagem do mouse no visualizador: sobre a faixa de miniaturas so rola a lista (nunca abre arquivo). No palco,
+  // troca de arquivo quando nao ha o que rolar; com rolagem (PDF, Emkt), so no limite, em Auto/Ajustar e com um
+  // gesto novo. Trackpad: 1 gesto = 1 troca. Roda do mouse: cada clique = 1 troca. Ctrl/Cmd continua sendo zoom.
+  const bvWheel = { last: 0, scrolled: false, navigated: false, navAt: 0, sTarget: 0, sRaf: 0, sList: null, sN: 0 };
+  function bvWheelStrip(list, d, notch) {
+    try {
+      const max = list.scrollWidth - list.clientWidth;
+      if (max <= 0) return;
+      const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (!notch || reduce) {
+        if (bvWheel.sRaf) { cancelAnimationFrame(bvWheel.sRaf); bvWheel.sRaf = 0; }
+        list.scrollLeft = Math.max(0, Math.min(max, list.scrollLeft + d));
+        return;
+      }
+      const base = (bvWheel.sRaf && bvWheel.sList === list) ? bvWheel.sTarget : list.scrollLeft;
+      bvWheel.sTarget = Math.max(0, Math.min(max, base + d));
+      bvWheel.sList = list;
+      bvWheel.sN = 0;
+      if (bvWheel.sRaf) return;
+      const step = () => {
+        try {
+          const l = bvWheel.sList;
+          bvWheel.sN += 1;
+          if (!l || !l.isConnected || bvWheel.sN > 60) { bvWheel.sRaf = 0; return; }
+          const diff = bvWheel.sTarget - l.scrollLeft;
+          if (Math.abs(diff) < 1) { l.scrollLeft = bvWheel.sTarget; bvWheel.sRaf = 0; return; }
+          l.scrollLeft += Math.sign(diff) * Math.max(1, Math.abs(diff) * 0.3);
+          bvWheel.sRaf = requestAnimationFrame(step);
+        } catch (e) { bvWheel.sRaf = 0; bvActLog(e); }
+      };
+      bvWheel.sRaf = requestAnimationFrame(step);
+    } catch (e) { bvActLog(e); }
+  }
+  document.addEventListener('wheel', (ev) => {
+    try {
+      if (!bv.open || ev.ctrlKey || ev.metaKey) return;
+      const el = gid('uhub-beta-viewer');
+      const t = ev.target;
+      if (!el || el.hidden || !t || !t.closest || !el.contains(t)) return;
+      if (t.closest('.bv-info-pop, input, select, textarea')) return;
+      const k = ev.deltaMode === 1 ? 16 : (ev.deltaMode === 2 ? window.innerHeight : 1);
+      const dy = ev.deltaY * k;
+      const dx = ev.deltaX * k;
+      const now = Date.now();
+      if (now - bvWheel.last > 180) { bvWheel.scrolled = false; bvWheel.navigated = false; }
+      bvWheel.last = now;
+      const notch = ev.deltaMode !== 0 || (typeof ev.wheelDeltaY === 'number' && ev.wheelDeltaY !== 0 && ev.wheelDeltaY % 120 === 0 && !ev.deltaX);
+      const strip = t.closest('.bv-strip');
+      if (strip) {
+        if (Math.abs(dx) > Math.abs(dy)) return;
+        ev.preventDefault();
+        const list = strip.querySelector('.bv-strip-list');
+        if (list && dy) bvWheelStrip(list, dy, notch);
+        return;
+      }
+      if (t.closest('.bv-top, .bv-subbar')) return;
+      if (!dy || Math.abs(dx) > Math.abs(dy)) return;
+      const dir = dy > 0 ? 1 : -1;
+      const sc = t.closest('.bv-sbs-scroll') || el.querySelector('.bv-stage');
+      if (!sc) return;
+      if (bvWheel.navigated && !(notch && now - bvWheel.navAt > 140)) { ev.preventDefault(); ev.stopPropagation(); return; }
+      const max = sc.scrollHeight - sc.clientHeight;
+      if (max > 1) {
+        const canMove = dir > 0 ? sc.scrollTop < max - 1 : sc.scrollTop > 1;
+        if (canMove) { bvWheel.scrolled = true; return; }
+        if (!(bv.zoom === 'auto' || bv.zoom === 'fit') || bvWheel.scrolled) return;
+      }
+      if (bv.items.length < 2) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      bvWheel.navigated = true;
+      bvWheel.navAt = now;
+      if (bvStepCompareB(dir)) return;
+      const idx = Math.max(0, bv.items.findIndex((x) => x.id === bv.activeId));
+      const nextIdx = idx + dir;
+      if (nextIdx < 0 || nextIdx >= bv.items.length) return;
+      bvSelectImage(bv.items[nextIdx].id);
+    } catch (e) { bvActLog(e); }
+  }, { capture: true, passive: false });
   // Anexos: versoes agrupadas, selo "novo" e previa ao passar o mouse Convencao interna: v1, v2, v3... =
   // versoes; OP1, OP2... = opcoes da MESMA versao (nunca escondidas); _dm = previa em dark mode da mesma
   // versao. Sem vN = v1. Prints colados (image-AAAA-MM-DD...) nunca agrupam. Os <li> do Jira so sao movidos
@@ -11469,6 +14856,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const all = readDueTrack();
     const cand = [];
     Object.keys(all).forEach((key) => {
+      if (notifIsMuted(key)) return;
       const e = all[key] || {};
       const d = dueDayDiff(e.due, now);
       const kind = dueKind(d);
@@ -11477,7 +14865,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       if (!notifiedHas(id)) cand.push({ key, due: e.due, summary: e.summary || key, kind, id, d });
     });
     if (!cand.length) return;
-    if (tabIsActive() && !prefs.notifyWhenFocused) return;
+    const quiet = tabIsActive() && !prefs.notifyWhenFocused;
     dueTickBusy = true;
     try {
       const ready = [];
@@ -11498,7 +14886,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
           c.id = `due:${c.key}:${c.due}:${kind}`;
           if (notifiedHas(c.id)) continue;
         }
-        if (info && info.summary) c.summary = info.summary;
+        if (!info) continue;
+        if (info.summary) c.summary = info.summary;
+        const g = await notifGate(c.key);
+        if (!g || !g.ok) {
+          if (g && g.final) writeDueTrack((a) => { delete a[c.key]; });
+          notifSkip(c.key, g && g.why);
+          continue;
+        }
         if (claimNotification(c.id)) ready.push(c);
       }
       if (!ready.length) return;
@@ -11506,7 +14901,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         if (c.kind === 'late') return `vencido ${c.d === -1 ? 'ontem' : `há ${-c.d} dias`} (${dueShort(c.due)})`;
         return c.kind === 'd0' ? `hoje (${dueShort(c.due)})` : `amanhã (${dueShort(c.due)})`;
       };
-      if (ready.length === 1) {
+      try {
+        ready.forEach((c) => {
+          const sm = String(c.summary || c.key);
+          ncAdd({ id: c.id, key: c.key, title: sm.length > 120 ? `${sm.slice(0, 119)}…` : sm, kind: 'due', text: `⏰ Prazo ${label(c)} · ${c.key}` });
+        });
+      } catch (e) { ncLog(e); }
+      if (quiet) {
+        // aba ativa: sem aviso do sistema; o registro na central ja foi feito acima
+      } else if (ready.length === 1) {
         const c = ready[0];
         const title = c.summary.length > 120 ? `${c.summary.slice(0, 119)}…` : c.summary;
         sendSystemNotification(title, `⏰ Prazo ${label(c)} · ${c.key}`, () => openIssue(c.key));
@@ -12072,7 +15475,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (!due.length) return;
     const fire = due.filter((k) => claimNotification(`snooze:${k}:${all[k].at}`));
     writeSnooze((a) => { due.forEach((k) => { if (a[k] && a[k].at <= now) delete a[k]; }); });
+    try {
+      fire.forEach((k) => {
+        const sm = String((all[k] && all[k].summary) || k);
+        ncAdd({ id: `snooze:${k}:${all[k].at}`, key: k, title: sm.length > 120 ? `${sm.slice(0, 119)}…` : sm, kind: 'snooze', text: `🔔 Lembrete que você pediu · ${k}` });
+      });
+    } catch (e) { ncLog(e); }
     if (!fire.length || !prefs.notifyEnabled) return;
+    if (tabIsActive() && !prefs.notifyWhenFocused) return;
     if (fire.length === 1) {
       const k = fire[0];
       const sm = all[k].summary || k;
@@ -12696,6 +16106,21 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const plus = mk('span');
     plus.className = 'uhub-att-sign';
     plus.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    const nudge = (step) => {
+      try {
+        const cur = Number(input.value);
+        const next = Math.max(Number(input.min), Math.min(Number(input.max), cur + step));
+        if (next === cur) return;
+        input.value = next;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch (e) { perRowLog(e); }
+    };
+    minus.style.cursor = 'pointer';
+    plus.style.cursor = 'pointer';
+    minus.title = 'Diminuir as thumbs';
+    plus.title = 'Aumentar as thumbs';
+    minus.addEventListener('click', (ev) => { ev.preventDefault(); nudge(-1); });
+    plus.addEventListener('click', (ev) => { ev.preventDefault(); nudge(1); });
     ['pointerdown', 'mousedown', 'click', 'keydown'].forEach((t) => li.addEventListener(t, (ev) => ev.stopPropagation()));
     input.addEventListener('input', () => {
       try { setIssueAttSize(Number(input.min) + Number(input.max) - Number(input.value)); } catch (e) { perRowLog(e); }
@@ -12943,6 +16368,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     decorateReplyButtons();
     startWaiting();
     startDrafts();
+    acPreKick();
     document.documentElement.classList.remove('uhub-boot-pending', 'uhub-boot-head');
     disconnectBootObserver();
   }
@@ -12953,6 +16379,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     }
   }
   function resetLayout({ keepToggle = false } = {}) {
+    try { restoreToolsMenu(); } catch {}
+    try {
+      const o = q1('.command-bar .ops-menus.aui-toolbar2');
+      if (o) ['width', 'margin-left', 'margin-right'].forEach((p) => o.style.removeProperty(p));
+      const ph = q1('header#stalker .aui-page-header');
+      if (ph) ['width', 'margin-left', 'margin-right', 'box-sizing'].forEach((p) => ph.style.removeProperty(p));
+      document.documentElement.classList.remove('uhub-tb-split');
+    } catch (e) { try { diag({ kind: 'reset-cb', msg: String(e && e.message || e) }); } catch {} }
     resetLite();
     state.applied = false;
     syncReviewMeta();
@@ -12974,7 +16408,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     stopWaiting();
     stopAutoRefresh();
     const addComment = gid('addcomment');
-    if (addComment) addComment.classList.remove('uhub-pinned-footer');
+    if (addComment) addComment.classList.remove('uhub-pinned-footer', 'uhub-ac-pre', 'uhub-ac-live', 'uhub-ac-open');
+    document.documentElement.style.removeProperty('--uhub-ac-open-h');
+    const acStubEl = gid('uhub-ac-stub');
+    if (acStubEl) acStubEl.remove();
+    const acShellEl = gid('uhub-ac-shell');
+    if (acShellEl) acShellEl.remove();
+    acPre.el = null;
+    acPre.running = false;
+    document.documentElement.style.removeProperty('--uhub-ac-ready-h');
     const sidebar = gid('uhub-sidebar');
     const activity = sidebar && sidebar.querySelector('#activitymodule');
     if (activity) {
@@ -13160,6 +16602,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       root.classList.add('uhub-wide', 'uhub-att', 'uhub-nav-collapsed');
       applyColumnWidths();
       decorateCopyButtons();
+      try { const rh = acReadyH(); if (rh) root.style.setProperty('--uhub-ac-ready-h', `${rh}px`); } catch (e) { acPreLog(e); }
       try { if (window.__uhubFix24h) window.__uhubFix24h(); if (window.__uhubEnsureKeyCopy) window.__uhubEnsureKeyCopy(); } catch (e) { try { diag({ kind: 'early-extras', msg: String(e && e.message || e) }); } catch {} }
     } else {
       root.classList.remove('uhub-boot-pending');
