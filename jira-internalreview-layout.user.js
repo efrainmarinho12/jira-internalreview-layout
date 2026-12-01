@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jira Uhub - Layout pra Internal Review
 // @namespace    https://jira.uhub.biz/
-// @version      6.72.0
+// @version      6.81.6
 // @description  Layout otimizado e responsivo para issues Internal Review (barra de resumo editavel, painel flutuante de metadados, anexos em largura total e coluna de comentarios), com atualizacao automatica, notificacoes e indicador de status.
 // @author       Efra
 // @match        https://jira.uhub.biz/browse/*
@@ -67,6 +67,11 @@ try {
 const ICON_COPY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6.5A1.5 1.5 0 0 0 4 11h1" stroke="currentColor" stroke-width="1.4"/></svg>';
 const ICON_CHECK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const gid = (i) => document.getElementById(i), q1 = (q) => document.querySelector(q), qa = (q) => document.querySelectorAll(q), mk = (t) => document.createElement(t);
+
+
+
+
+
 (function () {
   'use strict';
   const ID = 'uhub-copy-key';
@@ -539,7 +544,9 @@ html.uhub-overlay-compress #uhub-sidebar-scroll { background: var(--uhub-bg); cl
 :is(#uhub-copy-key, #uhub-copy-key-link, #uhub-copy-summary) { transition: opacity 0.12s ease }
 @media (hover: hover) {
   html.uhub-wide header#stalker .aui-nav-breadcrumbs:not(:hover):not(:has(:is(#uhub-copy-key, #uhub-copy-key-link):focus-visible)) :is(#uhub-copy-key, #uhub-copy-key-link) { opacity: 0; pointer-events: none }
-  html.uhub-wide header#stalker:not(:has(#summary-val:hover, #uhub-copy-summary:hover, #uhub-copy-summary:focus-visible)) #uhub-copy-summary { opacity: 0; pointer-events: none }
+  /* Copiar titulo: a zona de hover e a linha inteira do titulo (titulo + vao + botao), fora da trilha. Sem pointer-events: none, que apagava o botao no vao antes do mouse chegar; o sumico espera 0,25 s */
+  html.uhub-wide header#stalker .aui-page-header-main:is(:not(:hover), :has(> :is(nav, ol):hover)):not(:has(> #uhub-copy-summary:focus-visible)) > #uhub-copy-summary { opacity: 0; transition-delay: 0.25s }
+  @media (prefers-reduced-motion: reduce) { #uhub-copy-summary { transition-duration: 0s !important } }
 }
 /* Dica de ouro do Jira (pressione m para comentar): removida */
 .hint-container.overflow-ellipsis { display: none !important }
@@ -571,6 +578,9 @@ html.uhub-wide header#stalker #summary-val.inactive:has(> .overlay-icon:focus-vi
 /* Indicador de "salvando": por cima do campo, na borda direita, sem empurrar o texto */
 html.uhub-wide header#stalker #summary-val .overlay-icon.throbber { position: absolute !important; top: 50%; right: 8px; margin: -8px 0 0 !important; float: none !important }
 html.uhub-wide header#stalker #summary-val .save-options { z-index: 21 }
+/* Salvar/Cancelar do titulo: presos logo abaixo do campo de texto, e nao do bloco inteiro (que guarda a altura de antes da edicao em --uhub-sum-h) */
+html.uhub-wide header#stalker #summary-val.active form.aui { position: relative !important }
+html.uhub-wide header#stalker #summary-val.active form.aui .save-options { top: 100% !important; bottom: auto !important }
 /* Titulo: quebra so entre palavras, com linhas equilibradas (sem palavra solitaria na ultima linha); nome muito longo sem espaco quebra em vez de vazar */
 html.uhub-wide header#stalker #summary-val { text-wrap: pretty; overflow-wrap: break-word }
 /* Botoes Fixar e reacoes de cada comentario: o Jira os monta por ultimo; o espaco ja fica reservado para nada pular */
@@ -599,6 +609,9 @@ html.uhub-wide .action-links.action-comment-actions > jira-comment-reactions { d
 #addcomment.uhub-pinned-footer > #uhub-ac-stub:focus { outline: none; border-color: #4c9aff; box-shadow: 0 0 0 1px #4c9aff }
 #addcomment.uhub-pinned-footer > #uhub-ac-stub::placeholder { color: var(--uhub-text-muted) }
 #addcomment.uhub-ac-live > #uhub-ac-stub { display: none !important }
+/* Texto-guia do Jira ("Adicione um comentario...") por cima da area de escrita vazia, campo fechado ou aberto */
+#addcomment > #uhub-ac-ph { position: absolute; box-sizing: border-box; margin: 0; padding: 0; color: var(--uhub-text-muted); font-family: inherit; pointer-events: none; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3 }
+#addcomment > #uhub-ac-ph[hidden], #addcomment.uhub-editor-veil > #uhub-ac-ph { display: none !important }
 
 /* Esqueleto do editor feito so com elementos do script (nenhuma classe do Jira), nas medidas guardadas do editor real */
 #addcomment > #uhub-ac-shell { position: absolute; inset: 0; pointer-events: none; z-index: 1 }
@@ -618,13 +631,16 @@ html.uhub-wide .action-links.action-comment-actions > jira-comment-reactions { d
 #addcomment form#issue-comment-add .field-group.aui-field-wikiedit > label { display: none !important }
 /* Barras do editor so com o campo aberto (clique). Ficam montadas e prontas, so ocultas: aparecem na hora */
 #addcomment.uhub-ac-live:not(.uhub-ac-open) :is(.wiki-edit-toolbar, .save-options.wiki-button-bar, .editor-toggle-tabs) { display: none !important }
-/* aberto: passa por cima da lista (que nao se mexe), com sombra para separar */
+/* aberto: empurra a lista para baixo (o espaco reservado acompanha a altura real do campo); sombra leve separa o campo da lista */
 #addcomment.uhub-pinned-footer.uhub-ac-open { box-shadow: 0 10px 18px -10px rgba(9, 30, 66, 0.35) !important }
 /* Barra de status do editor (rodape do TinyMCE): removida em todos os editores */
 html.uhub-wide .tox .tox-statusbar { display: none !important }
 /* Campo fechado: altura FIXA (nada montado por baixo consegue mudar o tamanho na tela) e area de escrita de 40 px, ja durante a montagem escondida */
 /* overflow: clip corta sem permitir rolagem: o foco que o Jira da ao editor oculto rolava o campo 42 px por dentro e a foto ficava fora do lugar */
-#addcomment.uhub-pinned-footer:not(.uhub-ac-open) { height: var(--uhub-ac-closed-h, 68px) !important; min-height: 0 !important; overflow: clip !important }
+/* depois de enviar, o Jira fecha o formulario antes do script tirar a marca de aberto: ja vale a altura do campo fechado (antes passava por 76 px num quadro) */
+#addcomment.uhub-pinned-footer:not(.uhub-ac-open), #addcomment.uhub-pinned-footer.uhub-ac-live.uhub-ac-open:not(.active) { height: var(--uhub-ac-closed-h, 68px) !important; min-height: 0 !important; overflow: clip !important }
+/* campo aberto: a lista desce junto mesmo rolada (sem isso o navegador compensava a rolagem e o campo cobria os comentarios) */
+html:has(#addcomment.uhub-pinned-footer.uhub-ac-open) #uhub-sidebar-scroll { overflow-anchor: none }
 /* Clique durante o carregamento: o campo ja abre no tamanho medido do editor aberto, com o esqueleto das barras; o editor real assume o lugar sem mudar a altura */
 #addcomment.uhub-pinned-footer.uhub-ac-open:not(.uhub-ac-live) { height: var(--uhub-ac-open-h, auto) !important; min-height: 0 !important; overflow: clip !important }
 #addcomment.uhub-pinned-footer > #uhub-ac-stub { min-height: 0 !important; max-height: none !important }
@@ -646,6 +662,54 @@ html.uhub-wide section#edit-comment.aui-dialog2 > .aui-dialog2-content { flex: 0
 /* O Jira fixa 470 px no formulario (o conteudo soma ~333): volta ao tamanho do conteudo; a mascara de arrastar anexo acompanha a caixa em vez de esticar a rolagem */
 html.uhub-wide section#edit-comment :is(.jira-dialog-content, form.aui, .form-body) { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important }
 html.uhub-wide section#edit-comment .attach-files-drop-zone__dragover-mask { top: 0 !important; bottom: 0 !important; height: auto !important }
+/* Editar comentario no lugar: o formulario do Jira entra no proprio comentario; o texto original some so enquanto edita */
+html.uhub-wide .activity-comment.uhub-ie-on > .twixi-wrap.verbose > .action-body { display: none !important }
+html.uhub-wide .uhub-ie { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 4px 0 8px }
+/* ate o editor ficar pronto: altura prevista reservada, editor invisivel por baixo e esqueleto nas medidas aprendidas do editor real */
+html.uhub-wide .uhub-ie:not(.uhub-ie-ready) { overflow: clip }
+html.uhub-wide .uhub-ie:not(.uhub-ie-ready) > form { opacity: 0 !important; pointer-events: none !important }
+html.uhub-wide .uhub-ie > .uhub-ie-sk { position: absolute; inset: 0; z-index: 1; pointer-events: none }
+html.uhub-wide .uhub-ie.uhub-ie-ready > .uhub-ie-sk { display: none !important }
+.uhub-ie-sk > i { position: absolute; left: 0; right: 0; box-sizing: border-box; border-radius: 3px; background: #f4f5f7 }
+.uhub-ie-sk > .sk-bar { top: 0; height: max(0px, calc(var(--uhub-ie-tb, 40px) - 6px)) }
+.uhub-ie-sk > .sk-area { top: var(--uhub-ie-tb, 42px); height: var(--uhub-ie-edh, 239px); border: 1px solid var(--uhub-border); background: #ffffff }
+.uhub-ie-sk > .sk-opts { top: calc(var(--uhub-ie-tb, 42px) + var(--uhub-ie-edh, 239px) + 6px); height: 30px }
+.uhub-ie-sk > .sk-btn { top: auto; bottom: 0; left: auto; height: 30px }
+.uhub-ie-sk > .sk-save { right: 86px; width: 72px; background: #dfe1e6 }
+.uhub-ie-sk > .sk-cancel { right: 0; width: 78px }
+@media (prefers-reduced-motion: no-preference) { html.uhub-wide .uhub-ie.uhub-ie-ready > form { animation: uhub-ie-in 0.12s ease-out } }
+@keyframes uhub-ie-in { from { opacity: 0 } }
+/* moldura laranja de "solte o arquivo" do Jira: na janela ela fica oculta; dentro do comentario ficava sempre visivel */
+html.uhub-wide .uhub-ie .attach-files-drop-zone__dragover-mask { display: none !important }
+/* Ao montar a edicao no lugar, o Jira marca a lista de comentarios como area de soltar anexos (borda tracejada + 7 px de recuo, que encolhiam a coluna): neutralizado ja no primeiro quadro */
+html.uhub-wide #activitymodule > .mod-content.issue-drop-zone { border: 0 !important; padding: 0 !important; border-radius: 0 !important }
+/* Altura da area de escrita definida pelo script (--uhub-ie-edh): o ajuste automatico do Jira nao muda mais o tamanho depois de aparecer */
+html.uhub-wide .uhub-ie .tox.tox-tinymce { height: var(--uhub-ie-edh, 239px) !important; min-height: 0 !important; max-height: none !important }
+html.uhub-wide .uhub-ie:has(.editor-toggle-tabs li.aui-nav-selected[data-mode="source"]) textarea[name="comment"] { height: var(--uhub-ie-edh, 239px) !important; min-height: 0 !important; max-height: none !important; resize: none !important; box-sizing: border-box !important; overflow-y: auto !important }
+/* Alca de altura na borda de baixo do editor: arrastar, setas do teclado; duplo clique volta ao automatico */
+html.uhub-wide .uhub-ie > .uhub-ie-grip { position: absolute; left: 0; right: 0; top: calc(var(--uhub-ie-tb, 42px) + var(--uhub-ie-edh, 239px) - 5px); height: 10px; cursor: ns-resize; touch-action: none; z-index: 3; outline: none }
+.uhub-ie-grip::after { content: ""; position: absolute; left: 50%; top: 3px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: #c1c7d0; opacity: 0; transition: opacity 0.12s ease }
+.uhub-ie:hover > .uhub-ie-grip::after, .uhub-ie-grip:focus-visible::after, .uhub-ie-grip.uhub-dragging::after { opacity: 1 }
+.uhub-ie-grip:hover::after, .uhub-ie-grip.uhub-dragging::after { background: #0052cc }
+.uhub-ie-grip:focus-visible::after { background: #4c9aff; box-shadow: 0 0 0 2px #4c9aff }
+@media (hover: none) { .uhub-ie-grip::after { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .uhub-ie-grip::after { transition: none } }
+html.uhub-ie-resizing, html.uhub-ie-resizing * { cursor: ns-resize !important; user-select: none !important }
+html.uhub-ie-resizing .uhub-ie iframe { pointer-events: none !important }
+/* Confirmacao dentro do comentario (descartar / conflito): cobre a barra de botoes por cima, sem deslocar nada */
+html.uhub-wide .uhub-ie > .uhub-ie-ask { position: absolute; left: 0; right: 0; bottom: 0; min-height: 32px; z-index: 4; display: flex; align-items: center; justify-content: flex-end; gap: 8px; box-sizing: border-box; padding: 1px 0; background: var(--uhub-bg, #ffffff) }
+.uhub-ie-ask > .uhub-ie-ask-msg { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; line-height: 20px; color: #172b4d; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden }
+.uhub-ie-ask > .aui-button { flex: 0 0 auto; margin: 0 !important; min-height: 30px }
+/* so o editor, a visibilidade e os botoes: titulo, autor, data, anexar e dica de atalho ficam de fora */
+html.uhub-wide .uhub-ie :is(.dialog-title, .form-body > h2, .jira-attachment-field, .form-body > fieldset > legend, .form-body > fieldset > .field-group:not(.aui-field-wikiedit), .aui-field-wikiedit > label, #comment-edit-hint) { display: none !important }
+html.uhub-wide .uhub-ie :is(form.aui, .form-body, .form-body > fieldset, .field-group.aui-field-wikiedit) { margin: 0 !important; padding: 0 !important; border: 0 !important; min-width: 0; width: auto !important; max-width: none !important; height: auto !important; min-height: 0 !important; overflow: visible !important }
+html.uhub-wide .uhub-ie :is(.jira-wikifield, .wiki-edit, .wiki-edit-content) { width: 100% !important; max-width: 100% !important; box-sizing: border-box }
+html.uhub-wide .uhub-ie :is(.tox.tox-tinymce, textarea[name="comment"]) { max-width: 100% !important; box-sizing: border-box }
+html.uhub-wide .uhub-ie .buttons-container.form-footer { display: flex; justify-content: flex-end; margin: 8px 0 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important }
+html.uhub-wide .uhub-ie .buttons-container .buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 !important; padding: 0 !important; float: none !important }
+html.uhub-wide .uhub-ie .buttons-container .buttons > .aui-button { margin: 0 !important; min-height: 30px }
+html.uhub-wide .uhub-ie.uhub-ie-saving > form { opacity: 0.6; pointer-events: none }
+html.uhub-wide .activity-comment a.uhub-ie-active { font-weight: 600 }
 
 /* Anexos: largura total (abaixo do conteudo E dos metadados) */
 html.uhub-wide .aui-group.issue-body::before, html.uhub-wide .aui-group.issue-body::after { display: none !important; content: none !important }
@@ -653,12 +717,47 @@ html.uhub-wide .aui-group.issue-body > #attachmentmodule { grid-column: 1 / -1; 
 /* Grade de anexos responsiva com tamanho ajustavel (--uhub-att-w) */
 html.uhub-att #attachmentmodule #attachment_thumbnails { display: flex !important; flex-wrap: wrap; gap: 14px; float: none !important; width: 100% !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails::after { display: none !important }
+/* Envio: barras de progresso e anexos recem-enviados do lote ficam em primeiro (so visual). Ao fim do lote, o script os coloca na ordem do menu do Jira */
+html.uhub-att #attachmentmodule #attachment_thumbnails > :is(.attachments-upload-progress-bar, li.uhub-att-justup) { order: -1 }
+/* Contador da selecao com largura reservada: "2 selecionados" -> "1 selecionado" nao empurra mais o cabecalho */
+#attachmentmodule_heading .uhub-att-selcount { display: inline-block; min-width: 8.6em }
+/* Fim do envio: o anexo que acabou de chegar fica em primeiro ate o script coloca-lo na ordem configurada (sem 1 quadro no lugar escolhido pelo Jira) */
+html.uhub-att #attachmentmodule #attachment_thumbnails[data-uhub-up] > li.attachment-content:not([data-uhub-att]) { order: -1 }
+/* Area de soltar: o Jira monta o texto "Solte os arquivos..." depois (e duas vezes) e a area ia a 34 px empurrando os anexos. Altura final reservada desde o HTML, com ou sem as classes do Jira */
+html.uhub-att #attachmentmodule > .mod-content > [duitype$="AttachmentsDropZone"] { min-height: 34px; box-sizing: border-box }
+/* Area de anexos antes do Jira montar o arrastar arquivos (~5 s): borda, espaco interno, area de soltar (34 px) e respiro da lista ja nas medidas que o Jira aplica depois. So CSS e so enquanto a classe do Jira nao chega; com ela, vale o visual do proprio Jira (inclusive ao arrastar) */
+html.uhub-att #attachmentmodule > .mod-content:not(.issue-drop-zone) { border: 1px dashed rgb(117, 129, 149); padding: 7px 7px 7px 20px }
+html.uhub-att #attachmentmodule > .mod-content:not(.issue-drop-zone) > #attachment_thumbnails { margin-top: 5px }
+html.uhub-att #attachmentmodule > .mod-content:not(:has(> [duitype$="AttachmentsDropZone"]))::before { content: ''; display: block; height: 34px }
+/* Recuo de 10 px da area de anexos: o Jira so poe a classe issue-drop-zone (que traz o recuo) ao montar o arrastar arquivos, ~5 s depois; anexos andavam para o lado e um quebrava de linha. Vale desde o inicio, com ou sem a classe */
+html.uhub-att #attachmentmodule > .mod-content { margin-left: 10px !important }
+/* Anexo subindo: mesmo tamanho dos outros cards (largura, altura da miniatura e area do nome), barra de progresso dentro do card; o anexo pronto entra no mesmo lugar */
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar { float: none !important; flex: 0 0 auto; width: var(--uhub-att-w) !important; max-width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; position: relative; box-sizing: border-box }
+html.uhub-att-prop.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar:not(:has(.upload-progress-bar__thumbnail_image)) { width: calc(var(--uhub-att-w) * 0.725 + 2px) !important }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > .upload-progress-bar__thumbnail { position: relative; display: flex; align-items: center; justify-content: center; width: 100% !important; height: calc(var(--uhub-att-w) * 0.725) !important; margin: 0 !important; box-sizing: border-box; overflow: hidden }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > .upload-progress-bar__thumbnail > img { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; object-fit: contain }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar .upload-progress-bar__progress-bar { position: absolute !important; left: 8px; right: 8px; bottom: 8px; top: auto !important; width: auto !important; margin: 0 !important; z-index: 1 }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl { width: auto !important; margin: 5px 8px !important; height: auto !important; min-height: 42px; overflow: hidden }
+/* Nome, tamanho e Cancelar do anexo subindo: o Jira posiciona cada linha para o card estreito original e os textos se sobrepunham. Mesma montagem dos anexos prontos: nome em cima (ate 3 linhas), tamanho e Cancelar embaixo */
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl { position: static !important; display: flex !important; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 8px; row-gap: 0 }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > :is(dt, dd) { position: static !important; float: none !important; inset: auto !important; margin: 0 !important; padding: 0 !important; width: auto !important; max-width: 100% !important; height: auto !important; min-height: 0 !important; line-height: 1.43 !important; text-indent: 0 !important; letter-spacing: normal !important; transform: none !important; box-sizing: border-box }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dt { flex: 1 0 100% !important; order: 0; min-width: 0 }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dt .upload-progress-bar__file-name { position: static !important; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; width: auto !important; max-width: 100% !important; max-height: 3lh; overflow: hidden; white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; text-overflow: ellipsis }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd { white-space: nowrap; text-align: left !important }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd.upload-progress-bar__file-size { order: 1 }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd.upload-progress-bar__upload-control { order: 2; margin-left: auto !important; cursor: pointer }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd.upload-progress-bar__error-message { order: 3; flex: 1 0 100%; white-space: normal }
+html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd.upload-progress-bar__error-message:empty, html.uhub-att #attachmentmodule #attachment_thumbnails > .attachments-upload-progress-bar > dl > dd.attachment-date { display: none !important }
+/* Cabecalho de Anexos: quando o Jira redesenha o modulo (fim do envio), os controles do script voltam um quadro depois e a linha crescia de 21 para 24 px, empurrando os anexos 3 px. Altura final ja reservada */
+html.uhub-att #attachmentmodule_heading > ul.ops { min-height: 24px; box-sizing: border-box }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content { float: none !important; flex: 0 0 auto; width: var(--uhub-att-w) !important; max-width: 100%; height: auto !important; margin: 0 !important; position: relative; box-sizing: border-box }
 html.uhub-att-prop.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content[data-uhub-aspect] { width: clamp(max(140px, calc(var(--uhub-att-w) * 0.4)), calc(var(--uhub-att-w) * 0.725 * var(--uhub-aspect) + 2px), var(--uhub-att-w)) !important }
 html.uhub-att-prop.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content:not([data-attachment-type="image"]) { width: calc(var(--uhub-att-w) * 0.725 + 2px) !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .attachment-thumb { width: 100% !important; height: calc(var(--uhub-att-w) * 0.725) !important; box-sizing: border-box; overflow: hidden }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .attachment-thumb a { display: flex; align-items: center; justify-content: center; width: 100%; height: 100% }
+/* Imagem sempre na caixa inteira (contain): a miniatura do Jira (200 px) e a original entram no mesmo tamanho, entao a troca nao faz a imagem crescer */
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .attachment-thumb img { max-width: 100% !important; max-height: 100% !important; width: auto; height: auto; object-fit: contain }
+html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .attachment-thumb img.attachment-thumb-img { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; object-fit: contain }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content dl { width: auto !important; margin: 5px 8px !important; height: auto !important; min-height: 42px; overflow: hidden }
 /* O titulo ocupa no maximo a largura do anexo — assim o botao nativo de excluir (lixeira, no canto direito, ao passar o mouse) fica sempre visivel */
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content dl dt { float: none !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box; position: static !important }
@@ -1090,7 +1189,10 @@ html.uhub-wide.uhub-nav-collapsed .aui-sidebar .aui-sidebar-footer { display: no
 /* Ajustes > Estado das notificacoes: o bloco de acoes vazio aparecia por um instante e empurrava as secoes */
 #uhub-notify-status-box .np-actions:not(:has(*)) { display: none !important }
 /* Coluna de comentarios: espaco acima do #activitymodule medido quando a toolbar fica pronta e mantido (o Jira o alterava ~7s depois e a coluna descia 11px) */
-html.uhub-wide:not(.uhub-cstack) #uhub-sidebar-scroll[data-uhub-pin] { padding-top: var(--uhub-scr-pt) !important }
+html.uhub-wide:not(.uhub-cstack) #uhub-sidebar-scroll[data-uhub-pin] { padding-top: calc(var(--uhub-scr-pt0, 4px) + var(--uhub-addcomment-h, 60px)) !important }
+/* campo aberto de fato: a lista desce a altura dele. A troca acontece no mesmo quadro da classe (ao enviar, o Jira tira .active e a lista sobe junto com o campo, sem esperar medida) */
+html.uhub-wide:not(.uhub-cstack):has(#addcomment.uhub-pinned-footer.uhub-ac-open:is(.active, :not(.uhub-ac-live))) #uhub-sidebar-scroll { padding-top: calc(4px + var(--uhub-ac-live-h, var(--uhub-addcomment-h, 60px))) !important }
+html.uhub-wide:not(.uhub-cstack):has(#addcomment.uhub-pinned-footer.uhub-ac-open:is(.active, :not(.uhub-ac-live))) #uhub-sidebar-scroll[data-uhub-pin] { padding-top: calc(var(--uhub-scr-pt0, 4px) + var(--uhub-ac-live-h, var(--uhub-addcomment-h, 60px))) !important }
 html.uhub-wide:not(.uhub-cstack) #uhub-sidebar-scroll[data-uhub-pin] > #activitymodule { margin-top: var(--uhub-act-mt) !important }
 /* O Jira prepara a edicao inline segundos depois de abrir: poe a classe inactive (com espacamento e margens proprios) e o lapis, e o nome andava para o lado. Aqui o campo tem o mesmo tamanho antes e depois: espacamento proprio zerado, espaco do lapis reservado desde o primeiro quadro, lapis por cima so no hover */
 #uhub-review-meta .rm-val > .editable-field:not(.active) { position: relative; box-sizing: border-box; margin: 0 !important; padding: 0 20px 0 0 !important; border: 0 !important; min-height: 24px; background-clip: padding-box }
@@ -1128,6 +1230,25 @@ html.uhub-wide header#stalker .aui-toolbar2-inner { display: flex !important; fl
 #opsbar-opsbar-transitions.uhub-status-nudge > .aui-button { animation: uhub-nudge 1.6s ease-in-out 6 }
 @keyframes uhub-nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(0, 82, 204, 0) } 50% { box-shadow: 0 0 0 4px rgba(0, 82, 204, 0.24) } }
 @media (prefers-reduced-motion: reduce) { #opsbar-opsbar-transitions.uhub-status-nudge > .aui-button { animation: none; box-shadow: 0 0 0 3px rgba(0, 82, 204, 0.24) } }
+/* Prioritize em vermelho (classe uhub-st-prio posta por syncStatusColor): botao de status e etiqueta no menu de transicoes. Classe dobrada para vencer as regras de categoria */
+html.uhub-wide header#stalker #opsbar-transitions_more.uhub-st-prio.uhub-st-prio { --uhub-st-bg: #DE350B; background-color: #DE350B !important; border-color: transparent !important; color: #ffffff !important }
+html.uhub-wide header#stalker #opsbar-transitions_more.uhub-st-prio.uhub-st-prio > .dropdown-text { color: inherit !important }
+html.uhub-wide header#stalker #opsbar-transitions_more.uhub-st-prio.uhub-st-prio:is(:hover, :active, .active, .aui-dropdown2-active, [aria-expanded="true"]) { background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.14)) !important }
+html.uhub-wide #opsbar-transitions_more_drop .jira-issue-status-lozenge.uhub-st-prio { background-color: #DE350B !important; border-color: #DE350B !important; color: #ffffff !important }
+/* Botao de status com a cor do status atual (como as etiquetas do menu), em repouso e aberto. A cor vem da categoria que o Jira poe na classe do botao (nao depende do idioma) */
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"] { --uhub-st-bg: #44516A; background-color: var(--uhub-st-bg) !important; border-color: transparent !important; color: #ffffff !important }
+html.uhub-wide header#stalker #opsbar-transitions_more:is([class*="status-category_indeterminate"], [class*="status-category_inprogress"]) { --uhub-st-bg: #1069EC }
+html.uhub-wide header#stalker #opsbar-transitions_more:is([class*="status-category_done"], [class*="status-category_success"]) { --uhub-st-bg: #298948 }
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"] > .dropdown-text { color: inherit !important }
+/* Passar o mouse e menu aberto: mesma cor, um tom mais escuro (sobreposicao, para valer com qualquer cor) */
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"]:is(:hover, :active, .active, .aui-dropdown2-active, [aria-expanded="true"]) { background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.14)) !important }
+/* Botao de status com a cor do status atual (como as etiquetas do menu), em repouso e aberto. A cor vem da categoria que o Jira poe na classe do botao (nao depende do idioma) */
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"] { --uhub-st-bg: #44516A; background-color: var(--uhub-st-bg) !important; border-color: transparent !important; color: #ffffff !important }
+html.uhub-wide header#stalker #opsbar-transitions_more:is([class*="status-category_indeterminate"], [class*="status-category_inprogress"]) { --uhub-st-bg: #1069EC }
+html.uhub-wide header#stalker #opsbar-transitions_more:is([class*="status-category_done"], [class*="status-category_success"]) { --uhub-st-bg: #298948 }
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"] > .dropdown-text { color: inherit !important }
+/* Passar o mouse e menu aberto: mesma cor, um tom mais escuro (sobreposicao, para valer com qualquer cor) */
+html.uhub-wide header#stalker #opsbar-transitions_more[class*="status-category_"]:is(:hover, :active, .active, .aui-dropdown2-active, [aria-expanded="true"]) { background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.14)) !important }
 html.uhub-wide header#stalker .aui-toolbar2-inner::before, html.uhub-wide header#stalker .aui-toolbar2-inner::after { display: none !important }
 html.uhub-wide header#stalker .aui-toolbar2-primary, html.uhub-wide header#stalker .aui-toolbar2-secondary { display: contents !important }
 html.uhub-wide header#stalker .aui-toolbar2-primary > li, html.uhub-wide header#stalker .aui-toolbar2-secondary > * { float: none !important; margin: 0 !important }
@@ -2488,6 +2609,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   function userIsBusyInPanel() {
     const sa = scrollAreaEl();
     if (!sa) return false;
+    if (sa.querySelector('.uhub-ie')) return true;
     const a = document.activeElement;
     if (a && sa.contains(a) && a.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true;
     const sel = window.getSelection && window.getSelection();
@@ -2517,6 +2639,8 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   // Troca o painel atual pelo painel novo. Retorna true se trocou.
   function applyPanelDoc(doc, highlightIds) {
+    // edicao no lugar aberta: trocar o painel apagaria o texto em edicao
+    try { const s0 = scrollAreaEl(); if (s0 && s0.querySelector('.uhub-ie')) return false; } catch {}
     const sa = scrollAreaEl();
     let fresh = null;
     let current = null;
@@ -3738,11 +3862,13 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       if (changed) {
         const tab = activeTabKey();
         if (tabShowsComments(tab)) {
-          if (!manual && userIsBusyInPanel()) {
+          // edicao no lugar aberta: nem a atualizacao manual troca o painel (antes virava erro "painel nao encontrado")
+          if ((!manual && userIsBusyInPanel()) || !!(scrollAreaEl() && scrollAreaEl().querySelector('.uhub-ie'))) {
             auto.pendingDomUpdate = true;
           } else {
             const doc = (tab === COMMENT_TAB_KEY && commentDoc) ? commentDoc : await fetchPanelDoc(tab);
-            updated = applyPanelDoc(doc, newOnes.map((c) => c.id));
+            // so comentarios de outras pessoas ganham destaque; o seu nunca
+            updated = applyPanelDoc(doc, newFromOthers.map((c) => c.id));
             if (!updated) throw new RefreshError('format', 'painel nao encontrado na pagina');
             auto.pendingDomUpdate = false;
           }
@@ -3936,14 +4062,16 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   // Pede ao Jira para inicializar o conteudo trocado (edicao inline, tooltips, visualizador de anexos...) — o
   // mesmo aviso que ele usa quando recarrega um painel sozinho.
-  function jiraContentAdded(el) {
+  function jiraContentAdded(el, why) {
+    // motivo opcional (padrao: painel recarregado, como antes); o editor no lugar usa 'dialogReady', igual a janela do Jira
+    const rk = why || 'panelRefreshed';
     const w = pageWin();
     const $ = w.jQuery || (w.AJS && w.AJS.$);
     if (!$ || !el) return false;
     try {
       const J = w.JIRA;
       if (J && typeof J.trigger === 'function' && J.Events && J.Events.NEW_CONTENT_ADDED) {
-        const reason = (J.CONTENT_ADDED_REASON && J.CONTENT_ADDED_REASON.panelRefreshed) || 'panelRefreshed';
+        const reason = (J.CONTENT_ADDED_REASON && J.CONTENT_ADDED_REASON[rk]) || rk;
         J.trigger(J.Events.NEW_CONTENT_ADDED, [$(el), reason]);
         return true;
       }
@@ -3954,7 +4082,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         const types = w.require('jira/util/events/types');
         const reasons = w.require('jira/util/events/reasons');
         if (events && types && types.NEW_CONTENT_ADDED) {
-          events.trigger(types.NEW_CONTENT_ADDED, [$(el), (reasons && reasons.panelRefreshed) || 'panelRefreshed']);
+          events.trigger(types.NEW_CONTENT_ADDED, [$(el), (reasons && reasons[rk]) || rk]);
           return true;
         }
       }
@@ -4020,7 +4148,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function userIsEditingIn(el) {
     if (!el) return false;
-    const EDITING = '.editable-field.active, .uhub-edit-frozen, form.aui.dirty, .inline-edit-fields';
+    const EDITING = '.editable-field.active, .uhub-edit-frozen, form.aui.dirty, .inline-edit-fields, .uhub-ie';
     if (el.matches(EDITING) || el.querySelector(EDITING)) return true;
     // campo deste modulo que esta na barra de resumo sendo editado conta como edicao no modulo
     if (REVIEW_META_FIELDS.some((f) => rmHome[f.key] && el.contains(rmHome[f.key]) && userIsEditingIn(q1(`#uhub-review-meta ${f.sel}`)))) return true;
@@ -4038,6 +4166,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (btn) btn.setAttribute('aria-expanded', String(!wasCollapsed));
     cur.replaceWith(copy);
     jiraContentAdded(copy);
+    // gravador temporario: quem trocou o modulo de anexos (para achar o deslocamento ~1-2 min depois do envio)
+    try {
+      if (copy.id === 'attachmentmodule' && attRec.until && performance.now() < attRec.until) {
+        const st = String(new Error().stack || '').split('\n').slice(2, 6).map((l) => l.trim().replace(/\(.*\//, '(').slice(0, 90));
+        attRecPut('replace', { by: st, nTiles: copy.querySelectorAll('li.attachment-content').length });
+      }
+    } catch (e) { attRecLog(e); }
+    // Anexos trocados (ex.: fim do envio): decora no mesmo quadro; antes os controles do cabecalho entravam um quadro depois
+    try { if (copy.id === 'attachmentmodule' && state.applied) { placeAttachments(); decorateAttachments(); } } catch (e) { try { diag({ kind: 'att-replace', msg: String((e && e.message) || e) }); } catch {} }
     return copy;
   }
   // Insere um modulo novo (ex.: Anexos depois do primeiro anexo) na mesma posicao relativa que ele tem na
@@ -4734,6 +4871,22 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   document.addEventListener('pointerdown', (ev) => {
     if (statusNudgeUntil && ev.target.closest && ev.target.closest('#opsbar-opsbar-transitions')) { statusNudgeUntil = 0; syncStatusNudge(); }
   }, true);
+  // Cor do Prioritize: marca o botao de status e a etiqueta do menu quando o texto e "Prioritize" (as demais cores vem
+  // da categoria do Jira, so por CSS). Idempotente: so escreve quando muda; com o layout desligado remove tudo.
+  function statusColorLog(e) { try { diag({ kind: 'status-color', err: String((e && e.message) || e) }); } catch {} }
+  function syncStatusColor() {
+    try {
+      const on = !!state.applied;
+      const isPrio = (el) => !!el && String(cleanText(el.textContent) || '').trim().toLowerCase() === 'prioritize';
+      const mark = (el, want) => { if (el.classList.contains('uhub-st-prio') !== want) el.classList.toggle('uhub-st-prio', want); };
+      Array.from(qa('#opsbar-transitions_more')).forEach((b) => {
+        try { mark(b, on && isPrio(b.querySelector('.dropdown-text') || b)); } catch (e) { statusColorLog(e); }
+      });
+      Array.from(qa('#opsbar-transitions_more_drop .jira-issue-status-lozenge')).forEach((l) => {
+        try { mark(l, on && isPrio(l)); } catch (e) { statusColorLog(e); }
+      });
+    } catch (e) { statusColorLog(e); }
+  }
   // Prioritize automatico: quando VOCE muda o status para "Prioritize" (botao #opsbar-transitions_more), a
   // Prioridade vai para "Highest" e o "Ficar pronto" para o dia de hoje (REST, igual ao botao de trocar).
   // Detecta pela troca do texto do botao de status com a pagina aberta; mudanca feita por outra pessoa nao conta.
@@ -5915,7 +6068,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
           const mt = getComputedStyle(am).marginTop;
           const pt = getComputedStyle(sc).paddingTop;
           root.style.setProperty('--uhub-act-mt', mt);
-          root.style.setProperty('--uhub-scr-pt', pt);
+          // guarda so o espaco proprio da coluna; a altura do campo de comentario entra viva pela variavel (campo aberto empurra a lista)
+          const ah = parseFloat(getComputedStyle(root).getPropertyValue('--uhub-addcomment-h')) || 0;
+          root.style.setProperty('--uhub-scr-pt0', `${Math.max(0, (parseFloat(pt) || 0) - ah)}px`);
           sc.setAttribute('data-uhub-pin', '');
 
           return;
@@ -7348,9 +7503,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   let addCommentResizeObserver = null;
   function measureAddCommentHeight() {
     const addComment = gid('addcomment');
-    // campo aberto passa por cima da lista: o espaco reservado continua o do campo fechado
-    if (addComment && addComment.classList.contains('uhub-ac-open')) { placeMyAvatar(); return; }
+    acPhSync();
     const h = addComment ? Math.round(addComment.getBoundingClientRect().height) : 0;
+    // aberto: altura propria (--uhub-ac-live-h); o CSS escolhe entre aberta e fechada pela classe, entao fechar/enviar nao espera esta medida
+    if (addComment && addComment.classList.contains('uhub-ac-open') && (addComment.classList.contains('active') || !addComment.classList.contains('uhub-ac-live'))) {
+      document.documentElement.style.setProperty('--uhub-ac-live-h', `${h}px`);
+      placeMyAvatar();
+      return;
+    }
     document.documentElement.style.setProperty('--uhub-addcomment-h', `${h}px`);
     // campo pronto e vazio: guarda a altura para reservar o espaco certo na proxima abertura
     try { if (addComment && !addComment.classList.contains('uhub-ac-pre')) acSaveH(addComment); } catch (e) { acPreLog(e); }
@@ -7448,6 +7608,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     watchTopbar();
     enforceActivityOrder({ keepPosition: true });
     syncStatusNudge();
+    syncStatusColor();
     decorateCopyButtons();
     decorateReplyButtons();
     placeDetailsInSidebar();
@@ -7455,12 +7616,14 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     decorateAttachments();
     renderDueChip();
     placeMyAvatar();
+    acPhSync();
     styleDescriptionEditors();
     revealOwnNewComment();
     scrollToNewestOnOpen();
     renderWaiting();
     acPreKick();
     ecVeilKick();
+    ieSync();
     if (!gid('uhub-watch-btn')) buildToolbarActions();
     const stalker = q1('header#stalker');
     if (stalker !== observedStalker) {
@@ -7484,7 +7647,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     observedAddComment = gid('addcomment');
     reconcileObserver = new MutationObserver((recs) => {
       try {
-        const skip = '#uhub-beta-viewer, #uhub-settings-panel, #uhub-notify-pop, #uhub-refresh-toast';
+        const skip = '#uhub-beta-viewer, #uhub-settings-panel, #uhub-notify-pop, #uhub-refresh-toast, .uhub-ie';
         for (const r of recs) {
           const t = r.target;
           const el = t && (t.nodeType === 1 ? t : t.parentElement);
@@ -7786,6 +7949,52 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (ok) watchEditorKeys();
     return !!ok;
   }
+  // Pagina isolada de comentario (AddComment!default.jspa): o link por tras de "Adicione um comentario..." so abre
+  // o campo na propria issue quando o Jira ja ligou o ouvinte dele. Clique (ou envio) antes disso seguia o link e
+  // trocava de pagina. Este ouvinte roda por ultimo (window, fase de bolha): se o Jira nao tratou, barra a troca de
+  // pagina e repete ate o Jira assumir. Ctrl/Cmd/clique do meio seguem o comportamento normal.
+  const AC_PAGE_RE = /\/secure\/AddComment(?:!default)?\.jspa/i;
+  const acNav = { tries: 0, timer: 0, at: 0 };
+  function acNavGuard(ev) {
+    try {
+      if (!state.applied || ev.defaultPrevented) return;
+      const isSubmit = ev.type === 'submit';
+      if (!isSubmit && (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)) return;
+      const t = ev.target;
+      const el = isSubmit ? t : (t && t.closest ? t.closest('a[href]') : null);
+      if (!el || !el.getAttribute) return;
+      const url = (isSubmit ? el.getAttribute('action') : el.getAttribute('href')) || '';
+      if (!AC_PAGE_RE.test(url)) return;
+      ev.preventDefault();
+      const now = Date.now();
+      if (now - acNav.at > 10000) acNav.tries = 0;
+      acNav.at = now;
+      acNav.tries += 1;
+      const info = { kind: 'ac-page-blocked', how: ev.type, by: ev.isTrusted ? 'pessoa' : 'script', el: `${el.tagName.toLowerCase()}#${el.id || ''}`, ready: document.readyState, ms: Math.round(performance.now()), open: acIsOpen(), live: !!(acEl() && acEl().classList.contains('uhub-ac-live')) };
+      // so a primeira tentativa de cada sequencia vai para o diagnostico (nao enche o historico)
+      if (acNav.tries === 1) diag(info);
+      clearTimeout(acNav.timer);
+      if (acNav.tries > 15) {
+        diag({ ...info, result: 'desistiu' });
+        if (ev.isTrusted || isSubmit) showToast('O Jira ainda está carregando. Tente de novo em instantes', 3000);
+        return;
+      }
+      if (ev.isTrusted && acNav.tries === 1) showToast(isSubmit ? 'Enviando…' : 'Abrindo o campo de comentário…', 1500);
+      acNav.timer = setTimeout(() => {
+        try {
+          if (!state.applied || !el.isConnected) return;
+          if (isSubmit) {
+            if (typeof el.requestSubmit === 'function') el.requestSubmit();
+            else { const sb = gid('issue-comment-add-submit'); if (sb && el.contains(sb)) sb.click(); }
+          } else if (!acIsOpen()) el.click();
+        } catch (e) { acPreLog(e); }
+      }, 400);
+    } catch (e) { acPreLog(e); }
+  }
+  try {
+    window.addEventListener('click', acNavGuard, false);
+    window.addEventListener('submit', acNavGuard, false);
+  } catch (e) { acPreLog(e); }
   async function setEditorMode(mode) {
     if (acMode() === mode) return true;
     const btn = acEl() && acEl().querySelector(`.editor-toggle-tabs li[data-mode="${mode}"] button`);
@@ -7944,6 +8153,182 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     } catch {}
   }
 
+  // ---------- Gravador temporario: area de soltar e envio de anexos ---------- So mede e registra no
+  // diagnostico, nao muda nada na tela. Grava ~25 s apos o carregamento e 20 s depois de soltar/escolher
+  // arquivos: quando a area de soltar (issue-drop-zone__target) aparece e o HTML dela, os saltos de layout
+  // perto dos anexos e a estrutura do anexo enquanto sobe. Remover depois de validar.
+  function attRecLog(e) { try { diag({ kind: 'att-rec', err: String((e && e.message) || e) }); } catch {} }
+  const attRec = { until: 0, t0: 0, cap: { node: 0, shift: 0, sb: 0 }, mo: null, po: null, timer: 0, upload: false, seen: new WeakSet() };
+  // Gravador desligado (medicao concluida). true = liga de novo para uma nova investigacao
+  const ATT_REC_ON = false;
+  function attRecRect(el) {
+    try {
+      if (!el || !el.getBoundingClientRect) return null;
+      const r = el.getBoundingClientRect();
+      return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+    } catch (e) { return null; }
+  }
+  function attRecDesc(el) {
+    try {
+      if (!el || el.nodeType !== 1) return el && el.nodeName ? el.nodeName : null;
+      const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 4).join('.') : '';
+      return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${cls ? '.' + cls : ''}`;
+    } catch (e) { return null; }
+  }
+  // HTML resumido: sem base64 e, na lista de anexos, so o primeiro item
+  function attRecHtml(el, trim) {
+    try {
+      if (!el) return null;
+      let c = el;
+      if (trim) {
+        c = el.cloneNode(true);
+        const l = c.querySelector('#attachment_thumbnails');
+        if (l) while (l.children.length > 1) l.lastElementChild.remove();
+      }
+      return String(c.outerHTML || '').replace(/data:[^"')\s]{40,}/g, 'data:…').replace(/\s{2,}/g, ' ').slice(0, 2500);
+    } catch (e) { return null; }
+  }
+  function attRecPut(kind, data) {
+    try {
+      if (!ATT_REC_ON) return;
+      const k = kind === 'shift' ? 'shift' : (kind === 'sidebar' ? 'sb' : 'node');
+      if (attRec.cap[k] >= 30) return;
+      attRec.cap[k] += 1;
+      const now = performance.now();
+      diag({ kind: `att-rec-${kind}`, ms: Math.round(now), since: Math.round(now - attRec.t0), upload: attRec.upload, amRect: attRecRect(gid('attachmentmodule')), hasTarget: !!q1('#attachmentmodule .issue-drop-zone__target'), ...data });
+    } catch (e) { attRecLog(e); }
+  }
+  function attRecSnap(why) {
+    try {
+      const zone = q1('#attachmentmodule .issue-drop-zone') || gid('attachmentmodule');
+      // medidas reais da area de soltar antes e depois do Jira monta-la (para reservar o espaco so com CSS)
+      const cssOf = (el) => {
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '', rect: attRecRect(el), pad: cs.padding, bor: cs.borderWidth, borStyle: cs.borderStyle, borColor: cs.borderColor, rad: cs.borderRadius, mar: cs.margin, minH: cs.minHeight, h: cs.height, bs: cs.boxSizing, disp: cs.display, bg: cs.backgroundColor };
+      };
+      const css = { mod: cssOf(q1('#attachmentmodule > .mod-content')), dz: cssOf(q1('#attachmentmodule [duitype$="AttachmentsDropZone"]')), target: cssOf(q1('#attachmentmodule .issue-drop-zone__target')), text: cssOf(q1('#attachmentmodule .issue-drop-zone__text')), list: cssOf(gid('attachment_thumbnails')) };
+      attRecPut('snap', { why, zone: attRecHtml(zone, true), zoneRect: attRecRect(zone), targetRect: attRecRect(q1('#attachmentmodule .issue-drop-zone__target')), tileRect: attRecRect(q1('#attachment_thumbnails li.attachment-content')), css });
+    } catch (e) { attRecLog(e); }
+  }
+  function attRecOnMut(records) {
+    try {
+      if (performance.now() > attRec.until) { attRecStop(); return; }
+      for (const r of records) {
+        const t = r.target;
+        if (!t || t.nodeType !== 1) continue;
+        const inAm = t.id === 'attachmentmodule' || !!t.closest('#attachmentmodule');
+        // painel de comentarios durante o envio: o que e trocado ali (para achar a piscada)
+        if (attRec.upload) {
+          if (r.type === 'attributes' && (t === document.documentElement || t.closest('#uhub-sidebar, #addcomment'))) {
+            const v = t.getAttribute(r.attributeName);
+            if (r.oldValue !== v) attRecPut('sidebar', { attr: r.attributeName, target: attRecDesc(t), from: String(r.oldValue || '').slice(0, 120), to: String(v || '').slice(0, 120) });
+          }
+          const els = (list) => Array.from(list).filter((n) => n.nodeType === 1);
+          const add = els(r.addedNodes);
+          const rem = els(r.removedNodes);
+          add.forEach((n) => { if (n.id === 'activitymodule' || (n.querySelector && n.querySelector('#activitymodule'))) attRecPut('sidebar', { what: 'activitymodule novo', parent: attRecDesc(n.parentElement), inSidebar: !!n.closest('#uhub-sidebar') }); });
+          if (t.tagName !== 'TIME' && t.closest('#uhub-sidebar') && (add.length || rem.length)) attRecPut('sidebar', { target: attRecDesc(t), added: add.slice(0, 3).map(attRecDesc), removed: rem.slice(0, 3).map(attRecDesc), nAdd: add.length, nRem: rem.length });
+        }
+        // itens que saem da lista (moved = foram para outro lugar, ex.: agrupamento de versoes)
+        if (t.id === 'attachment_thumbnails') {
+          for (const n of r.removedNodes) {
+            if (!n || n.nodeType !== 1) continue;
+            const a = n.querySelector ? n.querySelector('a.attachment-title, .upload-progress-bar__file-name') : null;
+            attRecPut('removed', { node: attRecDesc(n), name: a ? cleanText(a.textContent).slice(0, 80) : null, moved: n.isConnected, newParent: n.isConnected ? attRecDesc(n.parentElement) : null });
+          }
+        }
+        for (const n of r.addedNodes) {
+          if (!n || n.nodeType !== 1 || n.tagName === 'WBR' || attRec.seen.has(n)) continue;
+          if (!inAm && n.id !== 'attachmentmodule') continue;
+          if (n.closest('[id^="uhub-"]') || (typeof n.className === 'string' && /(^|\s)uhub-/.test(n.className))) continue;
+          attRec.seen.add(n);
+          const isTarget = n.matches('.issue-drop-zone__target') || !!n.querySelector('.issue-drop-zone__target');
+          const inList = !!(n.parentElement && n.parentElement.id === 'attachment_thumbnails');
+          if (!isTarget && !inList && !attRec.upload && n.id !== 'attachmentmodule') continue;
+          attRecPut(isTarget ? 'target' : (n.id === 'attachmentmodule' ? 'module' : 'added'), { node: attRecDesc(n), parent: attRecDesc(n.parentElement), rect: attRecRect(n), html: n.id === 'attachmentmodule' ? null : attRecHtml(n, true) });
+          // card de envio: estilos reais das linhas do nome (para conferir a sobreposicao)
+          if (n.matches('.attachments-upload-progress-bar')) {
+            requestAnimationFrame(() => {
+              try {
+                const rows = Array.from(n.querySelectorAll('dl > *, .upload-progress-bar__file-name')).slice(0, 7).map((el) => {
+                  const cs = getComputedStyle(el);
+                  return { el: attRecDesc(el), rect: attRecRect(el), pos: cs.position, float: cs.cssFloat, disp: cs.display, h: cs.height, lh: cs.lineHeight, fs: cs.fontSize, ls: cs.letterSpacing, ws: cs.whiteSpace, mt: cs.marginTop, tr: cs.transform };
+                });
+                attRecPut('pbstyle', { rows });
+              } catch (e) { attRecLog(e); }
+            });
+          }
+        }
+      }
+    } catch (e) { attRecLog(e); }
+  }
+  function attRecOnShift(list) {
+    try {
+      if (performance.now() > attRec.until) return;
+      const am = gid('attachmentmodule');
+      const inSb = (n) => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest('#uhub-sidebar')); };
+      const near = (n) => !am || inSb(n) || !!(n && (am === n || am.contains(n) || (am.compareDocumentPosition(n) & 4)));
+      const rr = (x) => (x ? [Math.round(x.x), Math.round(x.y), Math.round(x.width), Math.round(x.height)] : null);
+      list.getEntries().forEach((en) => {
+        if (en.hadRecentInput || en.value < 0.0005) return;
+        const srcs = Array.from(en.sources || []);
+        if (srcs.length && !srcs.some((s) => near(s.node))) return;
+        attRecPut('shift', { value: Number(en.value.toFixed(4)), at: Math.round(en.startTime), src: srcs.slice(0, 4).map((s) => ({ node: attRecDesc(s.node), prev: rr(s.previousRect), cur: rr(s.currentRect) })) });
+      });
+    } catch (e) { attRecLog(e); }
+  }
+  function attRecStop() {
+    try {
+      if (!attRec.mo && !attRec.po && !attRec.until) return;
+      clearTimeout(attRec.timer);
+      attRecSnap(attRec.upload ? 'fim do envio' : 'fim do carregamento');
+      attRec.until = 0;
+      attRec.upload = false;
+      if (attRec.mo) { attRec.mo.disconnect(); attRec.mo = null; }
+      if (attRec.po) { attRec.po.disconnect(); attRec.po = null; }
+    } catch (e) { attRecLog(e); }
+  }
+  function attRecArm(ms, upload) {
+    try {
+      if (!ATT_REC_ON) return;
+      attRec.t0 = performance.now();
+      attRec.until = attRec.t0 + ms;
+      attRec.upload = !!upload;
+      attRec.cap.node = 0;
+      attRec.cap.shift = 0;
+      attRec.cap.sb = 0;
+      if (!attRec.mo && typeof MutationObserver === 'function') {
+        attRec.mo = new MutationObserver(attRecOnMut);
+        attRec.mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'hidden'] });
+      }
+      if (!attRec.po && typeof PerformanceObserver === 'function') {
+        try { attRec.po = new PerformanceObserver(attRecOnShift); attRec.po.observe({ type: 'layout-shift', buffered: !upload }); } catch (e) { attRec.po = null; }
+      }
+      clearTimeout(attRec.timer);
+      attRec.timer = setTimeout(attRecStop, ms + 50);
+    } catch (e) { attRecLog(e); }
+  }
+  try {
+    const attRecBoot = () => {
+      try { if (!isInternalReview()) return; attRecArm(25000, false); attRecSnap('DOMContentLoaded'); } catch (e) { attRecLog(e); }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attRecBoot, { once: true });
+    else attRecBoot();
+    const attRecUp = (ev) => {
+      try {
+        const t = ev.target;
+        if (ev.type === 'change' && !(t && t.matches && t.matches('input[type="file"]'))) return;
+        if (ev.type === 'drop' && !(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length)) return;
+        if (!gid('attachmentmodule') || !isInternalReview()) return;
+        attRecStop();
+        attRecArm(150000, true);
+        attRecSnap('antes do envio');
+      } catch (e) { attRecLog(e); }
+    };
+    document.addEventListener('drop', attRecUp, true);
+    document.addEventListener('change', attRecUp, true);
+  } catch (e) { attRecLog(e); }
   function captureEditorDiagnostic() {
     const a = acEl();
     const ta = acTextarea();
@@ -8599,6 +8984,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const a = acEl();
       if (!a || !!on === a.classList.contains('uhub-ac-open')) return;
       a.classList.toggle('uhub-ac-open', !!on);
+      acPhSync();
       placeMyAvatar();
       // abriu vazio: guarda as medidas do campo aberto para o esqueleto aberto da proxima carga
       if (on) requestAnimationFrame(() => requestAnimationFrame(() => { try { acGeoCapture(a, true); } catch (e) { acPreLog(e); } }));
@@ -8620,6 +9006,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const go = (ev) => { if (ev.isTrusted) { acUser.at = Date.now(); acSetOpen(true); } };
       d.addEventListener('pointerdown', go, true);
       d.addEventListener('keydown', go, true);
+      // texto-guia some ao escrever (teclado, colar ou mencao inserida pelo script) e volta se o campo ficar vazio
+      try { new MutationObserver(() => acPhSync()).observe(b, { childList: true, subtree: true, characterData: true }); } catch (e) { acPreLog(e); }
+      acPhSync();
     } catch (e) { acPreLog(e); }
   }
   try {
@@ -8653,6 +9042,73 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       } catch (e) { acPreLog(e); }
     }, true);
   } catch (e) { acPreLog(e); }
+  // Texto-guia do Jira ("Adicione um comentario...", no idioma do Jira): fica no campo enquanto ele estiver vazio
+  const acPh = { text: '' };
+  function acPhText() {
+    try {
+      const a = acEl();
+      const s = a && Array.from(a.querySelectorAll('span')).find((el) => {
+        const t = el.textContent.trim();
+        return el.id !== 'uhub-ac-ph' && !el.children.length && t.length > 3 && t.length < 60 && /(\.\.\.|…)$/.test(t);
+      });
+      if (s) acPh.text = s.textContent.trim();
+    } catch (e) { acPreLog(e); }
+    return acPh.text || 'Adicione um comentário...';
+  }
+  // Copia do texto-guia no documento principal, por cima da area de escrita (Visual ou Texto): nao depende do editor
+  function acPhSync() {
+    try {
+      const a = acEl();
+      let ph = a && a.querySelector(':scope > #uhub-ac-ph');
+      const ta = acTextarea();
+      const b = acEditorBody();
+      const live = !!(state.applied && a && a.classList.contains('uhub-pinned-footer') && a.classList.contains('uhub-ac-live'));
+      if (!live) { if (ph && !ph.hidden) ph.hidden = true; return; }
+      const src = acMode() === 'source';
+      const area = src ? ta : (acIframe() || ta);
+      const r = area ? area.getBoundingClientRect() : null;
+      const show = !!(r && r.width > 0 && r.height > 0 && !acHasText());
+      if (!ph) {
+        ph = mk('span');
+        ph.id = 'uhub-ac-ph';
+        ph.setAttribute('aria-hidden', 'true');
+        ph.hidden = true;
+        a.appendChild(ph);
+      }
+      const txt = acPhText();
+      if (ph.textContent !== txt) ph.textContent = txt;
+      if (ph.hidden === show) ph.hidden = !show;
+      if (!show) return;
+      // posicao da primeira linha: padding do textarea (Texto) ou primeiro paragrafo dentro do editor (Visual)
+      let dx = 8;
+      let dy = 8;
+      let fs = '14px';
+      let lh = '20px';
+      if (area.tagName === 'TEXTAREA') {
+        const cs = getComputedStyle(area);
+        dx = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
+        dy = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+        fs = cs.fontSize;
+        lh = cs.lineHeight;
+      } else if (b && b.ownerDocument && b.ownerDocument.defaultView) {
+        const w = b.ownerDocument.defaultView;
+        const el = b.firstElementChild || b;
+        const er = el.getBoundingClientRect();
+        const cs = w.getComputedStyle(el);
+        dx = area.clientLeft + er.left + (parseFloat(cs.paddingLeft) || 0);
+        dy = area.clientTop + er.top + (parseFloat(cs.paddingTop) || 0);
+        fs = cs.fontSize;
+        lh = cs.lineHeight;
+      }
+      const ar = a.getBoundingClientRect();
+      const left = Math.round(r.left - ar.left - a.clientLeft + a.scrollLeft + dx);
+      const top = Math.round(r.top - ar.top - a.clientTop + a.scrollTop + dy);
+      const css = `left:${left}px;top:${top}px;max-width:${Math.max(0, Math.round(r.width - dx - 8))}px;font-size:${fs};line-height:${lh}`;
+      if (ph.dataset.css !== css) { ph.dataset.css = css; ph.style.cssText = css; }
+    } catch (e) { acPreLog(e); }
+  }
+  // modo Texto: o texto-guia acompanha a digitacao
+  try { document.addEventListener('input', (ev) => { try { if (ev.target && ev.target.id === 'comment') acPhSync(); } catch (e) { acPreLog(e); } }, true); } catch (e) { acPreLog(e); }
   // Moldura no tamanho final do campo enquanto o editor carrega; se o Jira recriar o campo, o texto vai junto
   function acStub(a) {
     let s = a.querySelector(':scope > #uhub-ac-stub');
@@ -8660,7 +9116,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const old = gid('uhub-ac-stub');
     s = mk('textarea');
     s.id = 'uhub-ac-stub';
-    s.placeholder = 'Escreva um comentário…';
+    s.placeholder = acPhText();
     s.setAttribute('aria-label', 'Novo comentário (o editor termina de carregar sozinho)');
     if (old) { s.value = old.value; old.remove(); }
     a.appendChild(s);
@@ -8851,7 +9307,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       } catch (e) { acPreLog(e); }
       requestAnimationFrame(() => {
         try {
-          a.classList.remove('uhub-ac-pre'); a.classList.add('uhub-ac-live'); acSaveH(a); setTimeout(() => { try { acGeoCapture(a, a.classList.contains('uhub-ac-open')); } catch (e) { acPreLog(e); } }, 700);
+          a.classList.remove('uhub-ac-pre'); a.classList.add('uhub-ac-live'); acSaveH(a); acPhSync(); setTimeout(() => { try { acGeoCapture(a, a.classList.contains('uhub-ac-open')); } catch (e) { acPreLog(e); } }, 700);
 
         } catch (e) { acPreLog(e); }
       });
@@ -9014,7 +9470,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       try {
         if (!state.applied || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
         const a = ev.target && ev.target.closest ? ev.target.closest('a.edit-comment, a[id^="edit_comment_"], a[href*="EditComment"]') : null;
-        if (a) ecOpening(true);
+        if (a && !ieWants(a)) ecOpening(true);
       } catch (e) { ecVeilLog(e); }
     }, true);
   } catch (e) { ecVeilLog(e); }
@@ -9096,6 +9552,730 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       tick();
     } catch (e) { ecW.running = false; ecVeilLog(e); }
   }
+  // ---------- Editar comentario no lugar ---------- O Editar abre o MESMO formulario da janela do Jira dentro do comentario (editor, mencoes e visibilidade do Jira). Salva enviando esse formulario e confere no REST; falha ao abrir = janela normal do Jira.
+  const ie = { el: null, a: null, cid: '', orig: '', upd: '', action: '', h0: 0, saving: false, bypass: false, locked: false, pre: new Map(), docs: new WeakSet() };
+  const IE_LINK = 'a.edit-comment, a[id^="edit_comment_"]';
+  function ieLog(e, where) { try { diag({ kind: 'ie', where: where || '', err: String((e && e.message) || e).slice(0, 300) }); } catch {} }
+  function ieCid(a) { try { return new URL(a.getAttribute('href') || '', location.href).searchParams.get('commentId') || ''; } catch (e) { return ''; } }
+  function ieMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; } catch (e) { return 'auto'; } }
+  function ieKey() { return getIssueKey() || state.issueKey || ''; }
+  function ieWants(a) {
+    try { return !!(state.applied && !ie.bypass && a && a.closest && a.closest('#uhub-sidebar-scroll .activity-comment[id^="comment-"]') && /^\d+$/.test(ieCid(a)) && ieKey()); } catch (e) { return false; }
+  }
+  // formulario + data da ultima alteracao, pedidos ao passar o mouse no Editar (o clique ja encontra tudo pronto)
+  function iePrefetch(a) {
+    const cid = ieCid(a);
+    const hit = ie.pre.get(cid);
+    if (hit && Date.now() - hit.t < 30000) return hit.p;
+    const p = (async () => {
+      const u = new URL(a.getAttribute('href') || '', location.href);
+      if (u.origin !== location.origin) throw new Error('destino');
+      u.searchParams.set('decorator', 'dialog');
+      u.searchParams.set('inline', 'true');
+      const [fr, rr] = await Promise.all([
+        fetch(u.href, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html, */*' } }),
+        fetch(`${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(ieKey())}/comment/${cid}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => null),
+      ]);
+      if (!fr.ok) throw new Error(`form ${fr.status}`);
+      const doc = new DOMParser().parseFromString(await fr.text(), 'text/html');
+      if (isLoginPage(doc)) throw new Error('sessao');
+      const form = doc.querySelector('form#comment-edit');
+      if (!form || !form.querySelector('textarea[name="comment"]')) throw new Error('sem-form');
+      let upd = '';
+      try { if (rr && rr.ok) upd = String((await rr.json()).updated || ''); } catch (e) { upd = ''; }
+      // o endereco de envio e relativo ao endereco do formulario (/secure/), como na janela do Jira
+      return { form, action: new URL(form.getAttribute('action') || 'EditComment.jspa', u.href).href, upd };
+    })();
+    ie.pre.set(cid, { t: Date.now(), p });
+    p.catch(() => ie.pre.delete(cid));
+    return p;
+  }
+  function ieMode(w) { const s = w.querySelector('.editor-toggle-tabs li.aui-nav-selected[data-mode]'); return s ? s.getAttribute('data-mode') : ''; }
+  function ieReady(w) {
+    const ta = w.querySelector('textarea[name="comment"]');
+    if (!ta || ta.disabled) return false;
+    if (!w.querySelector('rich-editor, .editor-toggle-tabs')) return true;
+    const m = ieMode(w);
+    if (m === 'source') return true;
+    const ed = ecEditorOf(w);
+    const f = w.querySelector('iframe');
+    let b = null;
+    try { b = f && f.contentDocument ? f.contentDocument.body : null; } catch (e) { b = null; }
+    if (!(m === 'wysiwyg' && ed && ed.initialized !== false && b)) return false;
+    // o Jira so revela o editor (tox) depois de carregar o texto: antes disso o iframe ainda esta vazio
+    const tox = w.querySelector('.tox.tox-tinymce');
+    if (!tox || getComputedStyle(tox).visibility === 'hidden' || tox.getBoundingClientRect().height < 20) return false;
+    if (normWiki(ta.value) && !b.textContent.trim() && !b.querySelector('img')) return false;
+    return true;
+  }
+  // medidas do editor aberto (barra de cima, area de texto, rodape), aprendidas por largura da coluna: esqueleto e editor real nascem do mesmo tamanho
+  const IE_GEO_KEY = 'uhub-ie-geo2';
+  // medidas reais do editor do Jira (barra 42, rodape 79): a primeira abertura ja nasce no tamanho certo
+  const IE_GEO_DEF = { tb: 42, ft: 79 };
+  // area de escrita: automatica entre 120 px e metade da tela; pela alca, entre 120 px e 80% da tela
+  const IE_MIN_H = 120;
+  const IE_H_KEY = 'uhub-ie-h';
+  function ieMaxH(auto) { return Math.max(IE_MIN_H, Math.round((auto ? 0.5 : 0.8) * window.innerHeight)); }
+  function ieClampH(v, auto) { return Math.round(Math.min(Math.max(Number(v) || 0, IE_MIN_H), ieMaxH(auto))); }
+  function ieManualH() { try { const v = Number(GM_getValue(IE_H_KEY, 0)); return v > 0 ? v : 0; } catch (e) { return 0; } }
+  function ieCurH(w) { return parseFloat(w.style.getPropertyValue('--uhub-ie-edh')) || 0; }
+  function ieSetH(w, v) {
+    try {
+      const s = `${v}px`;
+      if (w.style.getPropertyValue('--uhub-ie-edh') !== s) w.style.setProperty('--uhub-ie-edh', s);
+      const g = w.querySelector(':scope > .uhub-ie-grip');
+      if (!g) return;
+      [['aria-valuenow', String(v)], ['aria-valuemin', String(IE_MIN_H)], ['aria-valuemax', String(ieMaxH(false))]].forEach(([k, x]) => { if (g.getAttribute(k) !== x) g.setAttribute(k, x); });
+    } catch (e) { ieLog(e, 'set-h'); }
+  }
+  // posicao da alca = topo real do editor (a barra pode quebrar linha em coluna estreita); so escreve se mudou
+  function ieGripPos(w) {
+    try {
+      const ed = ieMode(w) === 'source' ? w.querySelector('textarea[name="comment"]') : w.querySelector('.tox.tox-tinymce');
+      if (!ed) return;
+      const t = Math.round(ed.getBoundingClientRect().top - w.getBoundingClientRect().top);
+      const s = `${t}px`;
+      if (t >= 0 && t < 400 && w.style.getPropertyValue('--uhub-ie-tb') !== s) w.style.setProperty('--uhub-ie-tb', s);
+    } catch (e) { ieLog(e, 'grip-pos'); }
+  }
+  // automatico: acompanha o texto enquanto voce digita (no modo Texto so cresce)
+  let ieFitRaf = 0;
+  function ieFitSoon() { if (!ieFitRaf) ieFitRaf = requestAnimationFrame(() => { ieFitRaf = 0; ieFit(); }); }
+  function ieFit() {
+    try {
+      const w = ie.el;
+      if (!w || !w.classList.contains('uhub-ie-ready') || ieManualH() || ie.drag) return;
+      let need = 0;
+      if (ieMode(w) === 'source') {
+        const ta = w.querySelector('textarea[name="comment"]');
+        if (!ta) return;
+        need = Math.max(ta.scrollHeight, ieCurH(w));
+      } else {
+        const f = w.querySelector('.tox iframe') || w.querySelector('iframe');
+        let d = null;
+        try { d = f ? f.contentDocument : null; } catch (e) { d = null; }
+        if (!d || !d.body || !d.defaultView) return;
+        const s = d.defaultView.getComputedStyle(d.body);
+        need = d.body.scrollHeight + (parseFloat(s.marginTop) || 0) + (parseFloat(s.marginBottom) || 0);
+      }
+      ieSetH(w, ieClampH(need, true));
+    } catch (e) { ieLog(e, 'fit'); }
+  }
+  function ieGripDown(ev) {
+    try {
+      const g = ev.target && ev.target.closest ? ev.target.closest('.uhub-ie > .uhub-ie-grip') : null;
+      if (!g || ev.button !== 0 || g.parentElement !== ie.el) return;
+      const w = ie.el;
+      ev.preventDefault();
+      const y0 = ev.clientY;
+      const h0 = ieCurH(w);
+      let y = y0;
+      let raf = 0;
+      let ended = false;
+      ie.drag = true;
+      g.classList.add('uhub-dragging');
+      document.documentElement.classList.add('uhub-ie-resizing');
+      try { g.setPointerCapture(ev.pointerId); } catch (e) { /* sem captura: segue pelos eventos do proprio elemento */ }
+      const move = (e) => { y = e.clientY; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (ie.el === w) ieSetH(w, ieClampH(h0 + y - y0, false)); }); };
+      const up = () => {
+        if (ended) return;
+        ended = true;
+        try {
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => g.removeEventListener(t, t === 'pointermove' ? move : up));
+          ie.drag = false;
+          g.classList.remove('uhub-dragging');
+          document.documentElement.classList.remove('uhub-ie-resizing');
+          if (ie.el !== w || Math.abs(y - y0) < 2) return;
+          const n = ieClampH(h0 + y - y0, false);
+          ieSetH(w, n);
+          GM_setValue(IE_H_KEY, n);
+        } catch (e) { ieLog(e, 'grip-up'); }
+      };
+      g.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => g.addEventListener(t, up));
+    } catch (e) { ieLog(e, 'grip-down'); }
+  }
+  function ieGripKey(ev) {
+    try {
+      const g = ev.target && ev.target.closest ? ev.target.closest('.uhub-ie > .uhub-ie-grip') : null;
+      if (!g || g.parentElement !== ie.el) return;
+      const w = ie.el;
+      const cur = ieCurH(w);
+      const step = ev.shiftKey ? 64 : 16;
+      let v = null;
+      if (ev.key === 'ArrowUp') v = cur - step;
+      else if (ev.key === 'ArrowDown') v = cur + step;
+      else if (ev.key === 'Home') v = IE_MIN_H;
+      else if (ev.key === 'End') v = ieMaxH(false);
+      if (v === null) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const n = ieClampH(v, false);
+      ieSetH(w, n);
+      GM_setValue(IE_H_KEY, n);
+    } catch (e) { ieLog(e, 'grip-key'); }
+  }
+  function ieGeoAll() { try { const v = JSON.parse(GM_getValue(IE_GEO_KEY, '{}')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+  function ieGeoGet(w) {
+    const all = ieGeoAll();
+    const ks = Object.keys(all).map(Number).filter((k) => k > 0);
+    if (!ks.length) return IE_GEO_DEF;
+    const k = ks.sort((a, b) => Math.abs(a - w) - Math.abs(b - w))[0];
+    return Object.assign({}, IE_GEO_DEF, all[String(k)]);
+  }
+  function ieGeoPredict(w, h) {
+    const g = ieGeoGet(w);
+    const m = ieManualH();
+    // texto lido + 16 px de margem interna do editor (medido: 223 -> 239); altura escolhida pela alca tem prioridade
+    const area = m ? ieClampH(m, false) : ieClampH(h + 16, true);
+    return { tb: g.tb, ft: g.ft, area, total: g.tb + area + g.ft };
+  }
+  function ieGeoLearn(wrap, form, h0) {
+    try {
+      const tox = wrap.querySelector('.tox.tox-tinymce');
+      if (!tox || !form) return;
+      const fr = form.getBoundingClientRect();
+      const tr = tox.getBoundingClientRect();
+      const w = Math.round(fr.width);
+      if (w < 200 || tr.height < 20) return;
+      const all = ieGeoAll();
+      const k = String(Math.round(w / 50) * 50);
+      const old = Object.assign({}, IE_GEO_DEF, all[k]);
+      const g = { tb: Math.round(tr.top - fr.top), ft: Math.round(fr.bottom - tr.bottom) };
+      if (!(g.tb >= 0 && g.tb < 300 && g.ft >= 0 && g.ft < 400)) return;
+      all[k] = g;
+      const out = {};
+      Object.keys(all).slice(-8).forEach((x) => { out[x] = all[x]; });
+      GM_setValue(IE_GEO_KEY, JSON.stringify(out));
+    } catch (e) { ieLog(e, 'geo'); }
+  }
+  // medidas de versoes antigas da edicao, sem uso: esvaziadas uma vez (so grava se ainda houver valor)
+  try { ['uhub-ie-chrome', 'uhub-ie-geo'].forEach((k) => { const v = GM_getValue(k, null); if (v !== null && v !== '') GM_setValue(k, ''); }); } catch (e) { ieLog(e, 'old-keys'); }
+  async function ieOpen(a) {
+    const c = a.closest('.activity-comment[id^="comment-"]');
+    const body = c && c.querySelector('.twixi-wrap.verbose > .action-body');
+    if (!body) throw new Error('sem-corpo');
+    const cid = ieCid(a);
+    if (ie.el) {
+      if (ie.cid === cid && ie.el.isConnected) { ieFocus(); return; }
+      if (ie.el.isConnected && ieDirty()) {
+        ie.el.scrollIntoView({ block: 'nearest', behavior: ieMotion() });
+        ieFocus();
+        showToast('Salve ou cancele a edição aberta primeiro', 2500);
+        return;
+      }
+      ieClose(false);
+    }
+    if (c.classList.contains('collapsed')) { c.classList.remove('collapsed'); c.classList.add('expanded'); }
+    const br = body.getBoundingClientRect();
+    const h = Math.round(br.height);
+    const geo = ieGeoPredict(Math.round(br.width), h);
+    const wrap = mk('div');
+    wrap.className = 'uhub-ie';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'Editar comentário');
+    wrap.setAttribute('aria-busy', 'true');
+    wrap.style.height = `${geo.total}px`;
+    wrap.style.setProperty('--uhub-ie-tb', `${geo.tb}px`);
+    wrap.style.setProperty('--uhub-ie-edh', `${geo.area}px`);
+    const sk = mk('div');
+    sk.className = 'uhub-ie-sk';
+    sk.setAttribute('aria-hidden', 'true');
+    sk.innerHTML = '<i class="sk-bar"></i><i class="sk-area"></i><i class="sk-opts"></i><i class="sk-btn sk-save"></i><i class="sk-btn sk-cancel"></i>';
+    wrap.appendChild(sk);
+    const sa0 = scrollAreaEl();
+    ie.keepTop = sa0 ? { sa: sa0, top: sa0.scrollTop } : null;
+    body.after(wrap);
+
+    c.classList.add('uhub-ie-on');
+    a.classList.add('uhub-ie-active');
+    Object.assign(ie, { el: wrap, a, cid, h0: h, saving: false, restored: false, html0: null });
+    ieLock(true);
+    let data;
+    try { data = await iePrefetch(a); } catch (e) { if (ie.el === wrap) ieClose(false); throw e; }
+    if (ie.el !== wrap) return;
+    ie.pre.delete(cid);
+    const form = document.importNode(data.form, true);
+    const ta = form.querySelector('textarea[name="comment"]');
+    Object.assign(ie, { action: data.action, upd: data.upd, orig: ta ? ta.value : '' });
+    // rascunho guardado: entra no campo Texto e no conteudo inicial do Visual (mesmo formato que o Jira usa), antes de o editor montar
+    try {
+      const dr = ieDraftAll()[cid];
+      if (dr && ta && normWiki(dr.wiki) !== normWiki(ta.value)) {
+        const html = await ieRenderWiki(dr.wiki);
+        if (ie.el !== wrap) return;
+        const re = form.querySelector('rich-editor');
+        if (html === null) showToast('Não foi possível recuperar o rascunho desta edição', 3000);
+        else {
+          ta.value = dr.wiki;
+          if (re) {
+            const box = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body.firstElementChild;
+            const frag = document.createDocumentFragment();
+            if (box) Array.from(box.childNodes).forEach((n) => frag.appendChild(document.importNode(n, true)));
+            re.replaceChildren(frag);
+          }
+          ie.restored = true;
+          // data do comentario quando o rascunho foi feito: se mudou depois, o aviso de conflito aparece ao salvar
+          if (dr.upd) ie.upd = dr.upd;
+        }
+      }
+    } catch (e) { ieLog(e, 'draft-restore'); }
+    wrap.appendChild(form);
+
+    // o aviso de conteudo novo faz o Jira marcar a lista de comentarios como area de soltar anexos: guarda que a marca nao era dela, para desfazer ao fechar
+    try { const mc = q1('#activitymodule > .mod-content'); if (mc && !mc.classList.contains('issue-drop-zone')) mc.setAttribute('data-uhub-ie-dz', '1'); } catch (e) { ieLog(e, 'dz-mark'); }
+    jiraContentAdded(wrap, 'dialogReady');
+    ieWaitReady(wrap, a);
+  }
+  // pronto = editor montado e tamanho parado por 250 ms; 8 s sem isso = janela normal do Jira
+  function ieWaitReady(w, a) {
+    const t0 = performance.now();
+    let last = '';
+    let since = t0;
+    const tick = () => {
+      try {
+        if (ie.el !== w || !w.isConnected) return;
+        const ok = ieReady(w);
+        // foco dado ainda invisivel: a barra de ferramentas que cresce ao focar ja se acomoda antes de aparecer
+        if (ok && !w.dataset.uhubF) { w.dataset.uhubF = '1'; ieFocus(); }
+        const fm = w.querySelector('form');
+        const tx = w.querySelector('.tox.tox-tinymce');
+        const key = `${fm ? Math.round(fm.getBoundingClientRect().height) : 0}|${tx ? Math.round(tx.getBoundingClientRect().height) : 0}|${ok}|${ieMode(w)}`;
+        if (key !== last) { last = key; since = performance.now(); }
+        if (ok && performance.now() - since >= 250) { ieShow(w); return; }
+        if (performance.now() - t0 > 8000) { ieClose(false); ieFallback(a, 'editor nao ficou pronto'); return; }
+      } catch (e) { ieLog(e, 'ready'); ieClose(false); ieFallback(a, e); return; }
+      setTimeout(tick, 40);
+    };
+    tick();
+  }
+  function ieShow(w) {
+    try {
+      const form = w.querySelector('form');
+      const cur = w.getBoundingClientRect().height;
+      const H = form ? form.getBoundingClientRect().height : cur;
+
+      ieGeoLearn(w, form, ie.h0 || 0);
+      ie.keepTop = null;
+      w.classList.add('uhub-ie-ready');
+      w.removeAttribute('aria-busy');
+      const sk = w.querySelector('.uhub-ie-sk');
+      if (sk) sk.remove();
+      if (!w.querySelector(':scope > .uhub-ie-grip')) {
+        const g = mk('div');
+        g.className = 'uhub-ie-grip';
+        g.tabIndex = 0;
+        g.setAttribute('role', 'separator');
+        g.setAttribute('aria-orientation', 'horizontal');
+        g.setAttribute('aria-label', 'Altura do editor: arraste ou use as setas; duplo clique volta ao automático');
+        g.title = 'Arraste para ajustar a altura · duplo clique: automático';
+        w.appendChild(g);
+      }
+      ieSetH(w, ieCurH(w));
+      ieGripPos(w);
+      // conteudo do editor no momento em que aparece: base para saber se houve alteracao de verdade
+      try { const ed0 = ecEditorOf(w); ie.html0 = ed0 && typeof ed0.getContent === 'function' ? ed0.getContent() : null; } catch (e) { ie.html0 = null; ieLog(e, 'html0'); }
+      if (ie.restored) showToast('Rascunho desta edição recuperado', 2500);
+      try {
+        if (ie.ro) ie.ro.disconnect();
+        ie.ro = null;
+        if (typeof ResizeObserver === 'function') { ie.ro = new ResizeObserver(() => { try { if (ie.el === w) ieGripPos(w); } catch (e) { ieLog(e, 'ro'); } }); ie.ro.observe(w); }
+      } catch (e) { ieLog(e, 'ro-init'); }
+      ieBindKeys(w);
+      let fin = false;
+      const finish = () => {
+        try {
+          if (fin) return;
+          fin = true;
+          w.removeEventListener('transitionend', onEnd);
+          ['height', 'transition', 'overflow'].forEach((p) => { if (w.style.getPropertyValue(p)) w.style.removeProperty(p); });
+          if (ie.el !== w) return;
+          w.scrollIntoView({ block: 'nearest', behavior: ieMotion() });
+          ieFocus();
+        } catch (e) { ieLog(e, 'show-end'); }
+      };
+      const onEnd = (ev) => { if (ev.target === w && ev.propertyName === 'height') finish(); };
+      // sem animacao de altura: a area de escrita tem altura definida pelo script, entao o espaco reservado ja e o final
+      finish();
+    } catch (e) { ieLog(e, 'show'); }
+  }
+  function ieFocus() {
+    try {
+      const w = ie.el;
+      if (!w) return;
+      const ed = ecEditorOf(w);
+      if (ieMode(w) === 'wysiwyg' && ed && typeof ed.focus === 'function') { ed.focus(); return; }
+      const ta = w.querySelector('textarea[name="comment"]');
+      if (ta) ta.focus({ preventScroll: true });
+    } catch (e) { ieLog(e, 'focus'); }
+  }
+  function ieDirty() {
+    try {
+      const w = ie.el;
+      if (!w) return false;
+      if (ie.restored) return true;
+      const ed = ecEditorOf(w);
+      if (ieMode(w) === 'wysiwyg' && ed && typeof ed.getContent === 'function') {
+        if (typeof ie.html0 === 'string') return ed.getContent() !== ie.html0;
+        if (typeof ed.isDirty === 'function') return !!ed.isDirty();
+      }
+      const ta = w.querySelector('textarea[name="comment"]');
+      return !!ta && normWiki(ta.value) !== normWiki(ie.orig);
+    } catch (e) { return true; }
+  }
+  // texto em wiki do Jira: no modo Visual passa pelo conversor do proprio Jira
+  async function ieWiki(w) {
+    const ta = w.querySelector('textarea[name="comment"]');
+    const ed = ecEditorOf(w);
+    if (ieMode(w) !== 'wysiwyg' || !ed) return ta ? ta.value : null;
+    const conv = pageWin().require('jira/editor/converter');
+    const r = await Promise.race([Promise.resolve(conv.convert(ed.getContent())), sleep(5000).then(() => { throw new Error('conversor sem resposta'); })]);
+    return String(r === undefined || r === null ? '' : r);
+  }
+  async function ieFetchComment(cid, rendered) {
+    const r = await fetch(`${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(ieKey())}/comment/${cid}${rendered ? '?expand=renderedBody' : ''}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`REST ${r.status}`);
+    return r.json();
+  }
+  async function ieSave() {
+    const w = ie.el;
+    if (!w || ie.saving || ie.ask || !w.classList.contains('uhub-ie-ready')) return;
+    // nada mudou: fecha sem enviar (o texto nao e regravado pela conversao do modo Visual)
+    if (!ieDirty()) { try { ieDraftPut(ie.cid, null); } catch (e) { ieLog(e, 'draft-del'); } ieClose(true); return; }
+    const cid = ie.cid;
+    ie.saving = true;
+    w.classList.add('uhub-ie-saving');
+    w.setAttribute('aria-busy', 'true');
+    try {
+      const wiki = await ieWiki(w);
+      if (ie.el !== w) return;
+      if (wiki === null) throw new Error('sem-campo');
+      if (!normWiki(wiki)) { showToast('O comentário não pode ficar vazio', 2500); return; }
+      // alguem alterou o comentario enquanto voce editava: pergunta antes de sobrescrever
+      const now0 = await ieFetchComment(cid, false).catch(() => null);
+      if (ie.el !== w) return;
+      if (now0 && ie.upd && now0.updated && now0.updated !== ie.upd) {
+        const who = (now0.updateAuthor && now0.updateAuthor.displayName) || 'Outra pessoa';
+        const ok = await ieAsk(`${who} alterou este comentário enquanto você editava. Salvar o seu texto por cima?`, 'Salvar por cima', 'Voltar a editar');
+        if (!ok || ie.el !== w) { if (ie.el === w) ieFocus(); return; }
+        ie.upd = now0.updated;
+      }
+      const form = w.querySelector('form');
+      const ta = w.querySelector('textarea[name="comment"]');
+      if (!form || !ta) throw new Error('sem-form');
+      ta.value = wiki;
+      const fd = new FormData(form);
+      fd.set('comment', wiki);
+      // mesmo formato da janela do Jira (campos de texto, sem arquivos)
+      const body = new URLSearchParams();
+      fd.forEach((v, k) => { if (typeof v === 'string') body.append(k, v); });
+      const u = new URL(ie.action);
+      if (u.origin !== location.origin) throw new Error('destino');
+      u.searchParams.set('decorator', 'dialog');
+      u.searchParams.set('inline', 'true');
+      // redirect manual: sucesso do Jira e um redirecionamento para a issue (nao baixa a pagina inteira)
+      const r = await fetch(u.href, { method: 'POST', body, credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { 'X-Atlassian-Token': 'no-check', Accept: 'text/html, */*' } });
+      if (r.type !== 'opaqueredirect' && r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      if (r.type !== 'opaqueredirect') {
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        if (isLoginPage(doc)) { showToast('Sua sessão do Jira expirou. Entre de novo; o texto continua aqui.', 5000); return; }
+        const err = doc.querySelector('form .error, .aui-message-error');
+        const msg = err ? cleanText(err.textContent) : '';
+        if (msg) { showToast(msg.slice(0, 160), 5000); return; }
+      }
+      // confirmacao no Jira: o texto salvo (ou a data de alteracao) precisa ter mudado
+      const c = await ieFetchComment(cid, true);
+      if (!c || !(normWiki(c.body) === normWiki(wiki) || (ie.upd && c.updated && c.updated !== ie.upd))) throw new Error('nao confirmado');
+      if (ie.el !== w) return;
+      ieRender(w, c);
+      try { ieDraftPut(cid, null); } catch (e) { ieLog(e, 'draft-del'); }
+      ieClose(true);
+      showToast('Comentário salvo', 1600);
+      ieRefreshOne(cid);
+    } catch (e) {
+      ieLog(e, 'save');
+      showToast('Não foi possível salvar. O texto continua aqui; tente de novo.', 4000);
+    } finally {
+      ie.saving = false;
+      if (ie.el === w) { w.classList.remove('uhub-ie-saving'); w.removeAttribute('aria-busy'); }
+    }
+  }
+  // texto novo ja formatado pelo Jira, no mesmo lugar (sem recarregar a lista nem mexer na rolagem)
+  function ieRender(w, c) {
+    try {
+      const cm = w.closest('.activity-comment');
+      const body = cm && cm.querySelector('.twixi-wrap.verbose > .action-body');
+      if (!body || typeof c.renderedBody !== 'string') return;
+      const d = new DOMParser().parseFromString(`<div>${c.renderedBody}</div>`, 'text/html');
+      const box = d.body.firstElementChild;
+      if (!box) return;
+      const frag = document.createDocumentFragment();
+      Array.from(box.childNodes).forEach((n) => frag.appendChild(document.importNode(n, true)));
+      body.replaceChildren(frag);
+      jiraContentAdded(body);
+    } catch (e) { ieLog(e, 'render'); }
+  }
+  // Pergunta dentro do comentario, por cima dos botoes. Resolve true/false; Esc = nao; fechar a edicao = nao
+  function ieAskEnd(v) { try { if (ie.ask) ie.ask.done(v); } catch (e) { ieLog(e, 'ask-end'); } }
+  function ieAsk(msg, yes, no) {
+    return new Promise((resolve) => {
+      try {
+        const w = ie.el;
+        if (!w) { resolve(false); return; }
+        ieAskEnd(false);
+        const bar = mk('div');
+        bar.className = 'uhub-ie-ask';
+        bar.setAttribute('role', 'alertdialog');
+        bar.setAttribute('aria-label', msg);
+        const p = mk('span');
+        p.className = 'uhub-ie-ask-msg';
+        p.textContent = msg;
+        p.title = msg;
+        const mkB = (label, val, primary) => {
+          const b = mk('button');
+          b.type = 'button';
+          b.className = primary ? 'aui-button aui-button-primary' : 'aui-button';
+          b.textContent = label;
+          b.addEventListener('click', (ev) => { try { ev.preventDefault(); ev.stopPropagation(); if (ie.ask && ie.ask.el === bar) ie.ask.done(val); } catch (e) { ieLog(e, 'ask-click'); } });
+          return b;
+        };
+        const bn = mkB(no, false, false);
+        bar.append(p, mkB(yes, true, true), bn);
+        bar.addEventListener('keydown', (ev) => { try { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (ie.ask && ie.ask.el === bar) ie.ask.done(false); } } catch (e) { ieLog(e, 'ask-key'); } });
+        ie.ask = { el: bar, done: (v) => { if (!ie.ask || ie.ask.el !== bar) return; ie.ask = null; bar.remove(); resolve(!!v); } };
+        w.appendChild(bar);
+        bn.focus({ preventScroll: true });
+      } catch (e) { ieLog(e, 'ask'); resolve(false); }
+    });
+  }
+  // Cancelar / Esc: com alteracoes, pergunta antes de descartar
+  async function ieCancel() {
+    try {
+      const w = ie.el;
+      if (!w || ie.ask) return;
+      if (ieDirty()) {
+        const ok = await ieAsk('Descartar as alterações deste comentário?', 'Descartar', 'Continuar editando');
+        if (ie.el !== w) return;
+        if (!ok) { ieFocus(); return; }
+      }
+      try { ieDraftPut(ie.cid, null); } catch (e) { ieLog(e, 'draft-del'); }
+      ieClose(true);
+    } catch (e) { ieLog(e, 'cancel'); }
+  }
+  // Rascunho por comentario (wiki do Jira), 7 dias; salvo 1 s depois de parar de digitar
+  const IE_DRAFT_KEY = 'uhub-ie-drafts';
+  let ieDraftT = 0;
+  function ieDraftAll() { try { const v = JSON.parse(GM_getValue(IE_DRAFT_KEY, '{}')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+  function ieDraftPut(cid, rec) {
+    if (!cid) return;
+    const all = ieDraftAll();
+    if (!rec && !all[cid]) return;
+    if (rec) all[cid] = rec; else delete all[cid];
+    const old = Date.now() - 7 * 864e5;
+    Object.keys(all).forEach((k) => { if (!all[k] || !all[k].wiki || (all[k].at || 0) < old) delete all[k]; });
+    GM_setValue(IE_DRAFT_KEY, JSON.stringify(all));
+  }
+  function ieDraftSoon() { clearTimeout(ieDraftT); ieDraftT = setTimeout(ieDraftSave, 1000); }
+  async function ieDraftSave() {
+    try {
+      const w = ie.el;
+      const cid = ie.cid;
+      if (!w || !cid || ie.saving || !w.classList.contains('uhub-ie-ready')) return;
+      if (!ieDirty()) { ieDraftPut(cid, null); return; }
+      const wiki = await ieWiki(w);
+      if (ie.el !== w || wiki === null || !normWiki(wiki)) return;
+      ieDraftPut(cid, { wiki, at: Date.now(), upd: ie.upd || '' });
+    } catch (e) { ieLog(e, 'draft'); }
+  }
+  // wiki -> HTML pelo proprio Jira (mesmo formato do conteudo inicial do editor Visual)
+  async function ieRenderWiki(wiki) {
+    const r = await fetch(`${jiraBaseUrl()}/rest/api/1.0/render`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', Accept: 'text/html, */*', 'X-Atlassian-Token': 'no-check' }, body: JSON.stringify({ rendererType: 'atlassian-wiki-renderer', unrenderedMarkup: wiki, issueKey: ieKey() }) });
+    return r.ok ? r.text() : null;
+  }
+  // Depois de salvar: so o cabecalho (selo "editado") e o resumo recolhido deste comentario vem do Jira; a lista nao recarrega
+  async function ieRefreshOne(cid) {
+    try {
+      const doc = await fetchPanelDoc(COMMENT_TAB_KEY);
+      const fresh = doc.querySelector(`#comment-${CSS.escape(cid)}`);
+      const cur = commentEl(cid);
+      if (!fresh || !cur || cur.querySelector('.uhub-ie')) return;
+      [':scope > .twixi-wrap.verbose > .action-head', ':scope > .twixi-wrap.concise'].forEach((sel) => {
+        const a = cur.querySelector(sel);
+        const b = fresh.querySelector(sel);
+        if (a && b) a.replaceWith(document.importNode(b, true));
+      });
+      cur.removeAttribute('data-uhub-reply');
+      jiraContentAdded(cur);
+      decorateReplyButtons();
+      // so a sua edicao mudou: a verificacao automatica nao precisa recarregar o painel inteiro
+      if (auto.running || !auto.lastList) return;
+      const { list } = await fetchSnapshot();
+      const others = (l) => l.filter((c) => c.id !== String(cid)).map((c) => `${c.id}:${c.version}`).sort().join('|');
+      if (!auto.running && auto.lastList && list.some((c) => c.id === String(cid)) && others(list) === others(auto.lastList)) {
+        auto.lastSignature = signatureOf(list);
+        auto.lastList = list;
+      }
+    } catch (e) { ieLog(e, 'refresh-one'); }
+  }
+  function ieClose(refocus) {
+    const w = ie.el;
+    const a = ie.a;
+    try { ieAskEnd(false); clearTimeout(ieDraftT); } catch (e) { ieLog(e, 'close-ask'); }
+    try { Array.from(qa('#activitymodule > .mod-content[data-uhub-ie-dz]')).forEach((mc) => { mc.classList.remove('issue-drop-zone'); mc.removeAttribute('data-uhub-ie-dz'); }); } catch (e) { ieLog(e, 'dz-clean'); }
+    Object.assign(ie, { el: null, a: null, cid: '', saving: false, keepTop: null, restored: false, html0: null, escLayer: false });
+
+    try { if (ie.ro) ie.ro.disconnect(); ie.ro = null; ie.drag = false; document.documentElement.classList.remove('uhub-ie-resizing'); } catch (e) { ieLog(e, 'close-grip'); }
+    try {
+      if (w) {
+        try { const ed = ecEditorOf(w); if (ed && typeof ed.remove === 'function') ed.remove(); } catch (e) { ieLog(e, 'editor-remove'); }
+        w.remove();
+      }
+      Array.from(qa('.uhub-ie')).forEach((x) => x.remove());
+      Array.from(qa('.uhub-ie-on')).forEach((x) => x.classList.remove('uhub-ie-on'));
+      Array.from(qa('a.uhub-ie-active')).forEach((x) => x.classList.remove('uhub-ie-active'));
+      if (refocus && a && a.isConnected) a.focus({ preventScroll: true });
+    } catch (e) { ieLog(e, 'close'); }
+    ieLock(false);
+  }
+  // pede ao Jira para nao recarregar a lista de comentarios enquanto ha edicao aberta
+  function ieLock(on) {
+    try {
+      if (ie.locked === on) return;
+      ie.locked = on;
+      const w = pageWin();
+      if (typeof w.require !== 'function') return;
+      const ev = w.require('jira/util/events');
+      const ty = w.require('jira/util/events/types');
+      const t = ty && (on ? ty.LOCK_PANEL_REFRESHING : ty.UNLOCK_PANEL_REFRESHING);
+      if (ev && t) ev.trigger(t, ['activitymodule']);
+    } catch (e) { ieLog(e, 'lock'); }
+  }
+  // o Jira recriou o comentario durante a edicao: fecha limpo e avisa
+  function ieSync() {
+    try {
+      if (ie.el && !ie.el.isConnected) {
+        ieLog('comentario recriado durante a edicao', 'sync');
+        showToast('A edição foi interrompida porque o Jira recarregou os comentários', 4000);
+        ieClose(false);
+      }
+    } catch (e) { ieLog(e, 'sync'); }
+  }
+  function ieFallback(a, e) {
+    ieLog(e, 'fallback');
+    try {
+      if (String((e && e.message) || e) === 'sessao') { showToast('Sua sessão do Jira expirou. Entre de novo para editar.', 5000); return; }
+      if (!a || !a.isConnected) return;
+      ie.bypass = true;
+      ecOpening(true);
+      a.click();
+    } catch (x) { ieLog(x, 'fallback-click'); } finally { ie.bypass = false; }
+  }
+  // Ctrl/Cmd+Enter salva (captura: chega antes do Jira); Esc cancela se nada mudou
+  function ieOnKey(ev) {
+    try {
+      // Esc: anota ja na captura (antes do Jira fechar o menu) se havia menu, lista ou sugestao aberta
+      if (ev.key === 'Escape' && ie.el) ie.escLayer = !!(ie.el.querySelector('[aria-expanded="true"]') || q1('.aui-layer[aria-hidden="false"], aui-inline-dialog[open], .aui-inline-dialog[aria-hidden="false"]'));
+      if (!ie.el || ev.key !== 'Enter' || !(ev.ctrlKey || ev.metaKey)) return;
+      const t = ev.target;
+      if (t && t.ownerDocument === document && !(t.closest && t.closest('.uhub-ie'))) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      ieSave();
+    } catch (e) { ieLog(e, 'key'); }
+  }
+  function ieOnEsc(ev) {
+    try {
+      if (!ie.el || ev.key !== 'Escape' || ev.defaultPrevented) return;
+      const t = ev.target;
+      if (t && t.ownerDocument === document && !(t.closest && t.closest('.uhub-ie'))) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ie.ask) { ieAskEnd(false); return; }
+      if (ie.escLayer) { ie.escLayer = false; return; }
+      if (ie.saving) return;
+      ieCancel();
+    } catch (e) { ieLog(e, 'esc'); }
+  }
+  // teclas digitadas dentro do editor visual (outro documento); religa se o Jira remontar o editor
+  function ieBindKeys(w) {
+    try {
+      Array.from(w.querySelectorAll('iframe')).forEach((f) => {
+        let d = null;
+        try { d = f.contentDocument; } catch (e) { d = null; }
+        if (!d || !d.defaultView || ie.docs.has(d)) return;
+        ie.docs.add(d);
+        d.defaultView.addEventListener('keydown', ieOnKey, true);
+        d.addEventListener('keydown', ieOnEsc);
+        d.addEventListener('input', () => { ieFitSoon(); ieDraftSoon(); });
+        // texto maior que a altura escolhida: rola dentro do editor (o ajuste do Jira escondia a rolagem)
+        try { if (d.head && !d.getElementById('uhub-ie-fcss')) { const st = d.createElement('style'); st.id = 'uhub-ie-fcss'; st.textContent = 'html { overflow-y: auto !important } body { overflow-y: visible !important }'; d.head.appendChild(st); } } catch (e) { ieLog(e, 'fcss'); }
+      });
+    } catch (e) { ieLog(e, 'keys'); }
+  }
+  try {
+    window.addEventListener('click', (ev) => {
+      try {
+        const t = ev.target && ev.target.closest ? ev.target : null;
+        if (!t) return;
+        const cancel = t.closest('.uhub-ie a.cancel, .uhub-ie #comment-edit-cancel');
+        if (cancel) { ev.preventDefault(); ev.stopImmediatePropagation(); if (!ie.saving) ieCancel(); return; }
+        if (t.closest('.uhub-ie .editor-toggle-tabs') && ie.el) { const w = ie.el; [300, 1200].forEach((ms) => setTimeout(() => { if (ie.el === w) ieBindKeys(w); }, ms)); }
+        if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        const a = t.closest(IE_LINK);
+        if (!a || !ieWants(a)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        ieOpen(a).catch((e) => ieFallback(a, e));
+      } catch (e) { ieLog(e, 'click'); }
+    }, true);
+    window.addEventListener('keydown', ieOnKey, true);
+    document.addEventListener('keydown', ieOnEsc);
+    document.addEventListener('pointerdown', ieGripDown, true);
+    document.addEventListener('keydown', ieGripKey, true);
+    document.addEventListener('dblclick', (ev) => {
+      try {
+        const g = ev.target && ev.target.closest ? ev.target.closest('.uhub-ie > .uhub-ie-grip') : null;
+        if (!g || g.parentElement !== ie.el) return;
+        ev.preventDefault();
+        GM_setValue(IE_H_KEY, 0);
+        ieSetH(ie.el, ieClampH(ieCurH(ie.el), true));
+        ieFit();
+        showToast('Altura do editor: automática', 1400);
+      } catch (e) { ieLog(e, 'grip-dbl'); }
+    }, true);
+    document.addEventListener('input', (ev) => { try { if (ie.el && ev.target && ev.target.closest && ev.target.closest('.uhub-ie')) { ieFitSoon(); ieDraftSoon(); } } catch (e) { ieLog(e, 'input'); } }, true);
+    window.addEventListener('pagehide', () => { try { if (ie.el) ieDraftSave(); } catch (e) { ieLog(e, 'pagehide'); } });
+    let ieRzRaf = 0;
+    window.addEventListener('resize', () => {
+      if (ieRzRaf) return;
+      ieRzRaf = requestAnimationFrame(() => {
+        ieRzRaf = 0;
+        try { const w = ie.el; if (w && w.classList.contains('uhub-ie-ready')) { ieSetH(w, ieClampH(ieCurH(w), !ieManualH())); ieGripPos(w); } } catch (e) { ieLog(e, 'resize'); }
+      });
+    });
+    // enquanto o editor monta escondido, o foco que o Jira/script da a ele nao pode rolar a coluna
+    document.addEventListener('focusin', (ev) => {
+      try {
+        const k = ie.keepTop;
+        if (!k || !ie.el || ie.el.classList.contains('uhub-ie-ready') || !ie.el.contains(ev.target)) return;
+        requestAnimationFrame(() => { try { if (k.sa.isConnected && k.sa.scrollTop !== k.top) k.sa.scrollTop = k.top; } catch (e) { ieLog(e, 'keep'); } });
+      } catch (e) { ieLog(e, 'focusin'); }
+    }, true);
+    document.addEventListener('submit', (ev) => {
+      try {
+        const f = ev.target;
+        if (f && f.closest && f.closest('.uhub-ie')) { ev.preventDefault(); ev.stopImmediatePropagation(); ieSave(); }
+      } catch (e) { ieLog(e, 'submit'); }
+    }, true);
+    document.addEventListener('pointerover', (ev) => {
+      try {
+        const a = ev.target && ev.target.closest ? ev.target.closest(IE_LINK) : null;
+        if (a && ieWants(a)) iePrefetch(a).catch(() => {});
+      } catch (e) { ieLog(e, 'hover'); }
+    }, true);
+  } catch (e) { ieLog(e, 'init'); }
   const cancelled = (gen) => gen !== editorGen || !acIsOpen();
   async function mentionUserInner(user, display, log, gen) {
     const wasOpen = acIsOpen();
@@ -9381,20 +10561,37 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       try { diag({ kind: 'place-comment-buttons', err: String((e && e.message) || e) }); } catch {}
     }
   }
+  // Responder: autor primeiro, depois as pessoas mencionadas no comentario, na ordem; sem repetir e sem a pessoa logada
+  function replyPeople(c) {
+    const out = [];
+    try {
+      const me = currentUser();
+      const seen = new Set();
+      const add = (a) => {
+        const u = a && a.getAttribute('rel');
+        const k = (u || '').toLowerCase();
+        if (!u || seen.has(k) || (me && k === me)) return;
+        seen.add(k);
+        out.push({ user: u, display: cleanText(a.textContent).replace(/^@/, '') || u });
+      };
+      add(c.querySelector('.action-details a.user-hover[rel]'));
+      c.querySelectorAll('.action-body a.user-hover[rel]').forEach(add);
+    } catch (e) { try { diag({ kind: 'reply-people', err: String((e && e.message) || e) }); } catch {} }
+    return out;
+  }
   function decorateReplyButtonsIn(sa) {
     const me = currentUser();
     sa.querySelectorAll('.activity-comment[id^="comment-"]').forEach((c) => {
       if (c.hasAttribute('data-uhub-reply') && (c.querySelector('.uhub-reply-btn') || c.getAttribute('data-uhub-reply') === 'none')) return;
       c.setAttribute('data-uhub-reply', 'none');
-      const author = c.querySelector('.action-details a.user-hover[rel]');
-      if (!author) return;
-      const user = author.getAttribute('rel');
-      if (!user || (me && user.toLowerCase() === me)) return;
-      const display = cleanText(author.textContent) || user;
+      const people = replyPeople(c);
+      if (!people.length) return;
+      const user = people[0].user;
+      const display = people[0].display;
       const btn = mk('button');
       btn.type = 'button';
       btn.className = 'uhub-reply-btn';
-      btn.title = `Mencionar ${display} no novo comentário`;
+      btn.title = `Mencionar ${people.map((p) => p.display).join(', ')} no novo comentário`;
       btn.innerHTML = `${ICON_REPLY}<span>Responder</span>`;
       btn.dataset.user = user;
       btn.dataset.display = display;
@@ -9502,9 +10699,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const top = Math.max(sa.getBoundingClientRect().top, add ? add.getBoundingClientRect().bottom : 0);
       sa.scrollTop += el.getBoundingClientRect().top - top - 8;
     }
-    el.classList.remove('uhub-new-comment');
-    void el.offsetWidth;
-    el.classList.add('uhub-new-comment');
+    // seu comentario nao ganha destaque; o que veio antes conta como lido (voce acabou de responder)
+    ownPostReadAll(sa);
+  }
+  function ownPostReadAll(sa) {
+    try {
+      sa.querySelectorAll('.uhub-new-comment').forEach((c) => c.classList.remove('uhub-new-comment'));
+      if (unread.ids.size) { unread.ids.clear(); saveUnread(); renderUnread(); }
+      ncMarkKeyRead(String(state.issueKey || getIssueKey() || ''));
+    } catch (e) { try { diag({ kind: 'own-post', err: String((e && e.message) || e) }); } catch {} }
   }
   function onSubmitIntent() {
 
@@ -10282,6 +11485,11 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     group.appendChild(am);
   }
   function restoreAttachments() {
+    try {
+      Array.from(qa('#attachment_thumbnails .uhub-att-justup')).forEach((li) => li.classList.remove('uhub-att-justup'));
+      const upList = gid('attachment_thumbnails');
+      if (upList) delete upList.dataset.uhubUp;
+    } catch (e) { perRowLog(e); }
     const am = gid('attachmentmodule');
     if (am) {
       if (attachAnchor && attachAnchor.isConnected) attachAnchor.before(am);
@@ -10342,9 +11550,56 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       img.setAttribute('src', want);
     }
   }
+  // Envio de anexos: enquanto houver barra de progresso, os anexos novos do lote ficam em primeiro (CSS
+  // order). Quando o lote termina, os novos vao para a posicao da ordem configurada no menu do Jira
+  // (data-sort-key / data-sort-order da lista) no mesmo quadro; os antigos nao se movem.
+  function attUpTime(li) {
+    const t = li.querySelector('.attachment-date time[datetime]');
+    const v = t ? String(t.getAttribute('datetime') || '') : '';
+    const n = /^\d+$/.test(v) ? Number(v) : Date.parse(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+  function attUploadOrder(list) {
+    try {
+      if (list.querySelector(':scope > .attachments-upload-progress-bar')) {
+        list.dataset.uhubUp = '1';
+        list.querySelectorAll(':scope > li.attachment-content:not([data-uhub-att])').forEach((li) => li.classList.add('uhub-att-justup'));
+        return;
+      }
+      if (list.dataset.uhubUp !== '1') return;
+      delete list.dataset.uhubUp;
+      const lis = Array.from(list.querySelectorAll(':scope > li.attachment-content'));
+      const isNew = (li) => li.classList.contains('uhub-att-justup') || !li.hasAttribute('data-uhub-att');
+      const news = lis.filter(isNew);
+      if (news.length && !list.querySelector(':scope > li.uhub-attg')) {
+        const key = list.getAttribute('data-sort-key') || 'dateTime';
+        const desc = (list.getAttribute('data-sort-order') || 'desc') !== 'asc';
+        const idOf = (li) => { const r = attachmentRef(li); return r ? Number(r.id) || 0 : 0; };
+        const nameOf = (li) => { const r = attachmentRef(li); return r ? r.file : ''; };
+        const cmp = key === 'fileName'
+          ? (a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' }) || (idOf(a) - idOf(b))
+          : (a, b) => (attUpTime(a) - attUpTime(b)) || (idOf(a) - idOf(b));
+        const ord = (a, b) => (desc ? -cmp(a, b) : cmp(a, b));
+        const final = lis.filter((li) => !isNew(li));
+        news.slice().sort(ord).forEach((n) => {
+          let i = final.findIndex((o) => ord(n, o) < 0);
+          if (i < 0) i = final.length;
+          final.splice(i, 0, n);
+        });
+        for (let i = final.length - 1; i >= 0; i -= 1) {
+          const li = final[i];
+          const want = final[i + 1] || null;
+          if (isNew(li) && li.nextElementSibling !== want) list.insertBefore(li, want);
+        }
+        final.forEach((li, i) => { li.dataset.uhubOrd = String(i); });
+      }
+      news.forEach((li) => li.classList.remove('uhub-att-justup'));
+    } catch (e) { perRowLog(e); }
+  }
   function decorateAttachments() {
     const list = gid('attachment_thumbnails');
     if (!list) return;
+    attUploadOrder(list);
     list.querySelectorAll('li.attachment-content').forEach(addAttachmentCiteButton);
     syncAttSelection();
     list.querySelectorAll('li.attachment-content:not([data-uhub-att])').forEach((li) => {
@@ -10948,18 +12203,31 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         });
       } else if (t.classList.contains('uhub-reply-btn')) {
         const c = t.closest('.activity-comment');
-        const author = c && c.querySelector('.action-details a.user-hover[rel]');
-        const user = t.dataset.user || (author && author.getAttribute('rel')) || '';
-        const display = t.dataset.display || (author && cleanText(author.textContent)) || user;
-        if (!user) { showToast('Não foi possível identificar o autor', 3000); return; }
+        // lido na hora do clique: vale o texto atual do comentario, mesmo se foi editado
+        const people = c ? replyPeople(c) : [];
+        if (!people.length) { showToast('Não há outras pessoas para mencionar', 3000); return; }
         enqueueEditorOp(async () => {
-          const r = await mentionUser(user, display);
-          if (r === 'dup') showToast(`${display} já está mencionado`, 1800);
-          else if (r === 'aborted' || r === 'noform') {  }
-          else if (r) {
-            t.classList.add('uhub-reply-done');
-            setTimeout(() => t.classList.remove('uhub-reply-done'), 1500);
-          } else showToast('Não foi possível adicionar a menção', 3000);
+          try {
+            let ok = 0;
+            let dup = 0;
+            let fail = 0;
+            for (const p of people) {
+              const r = await mentionUser(p.user, p.display);
+              if (r === 'aborted' || r === 'noform') return;
+              if (r === 'dup') dup += 1;
+              else if (r) ok += 1;
+              else fail += 1;
+            }
+            if (ok) {
+              t.classList.add('uhub-reply-done');
+              setTimeout(() => t.classList.remove('uhub-reply-done'), 1500);
+            }
+            if (fail) showToast(fail === people.length ? 'Não foi possível adicionar as menções' : `${fail} de ${people.length} menções não puderam ser adicionadas`, 3000);
+            else if (!ok && dup) showToast(people.length > 1 ? 'Essas pessoas já estão mencionadas' : `${people[0].display} já está mencionado`, 1800);
+          } catch (e) {
+            try { diag({ kind: 'reply-all', err: String((e && e.message) || e) }); } catch {}
+            showToast('Não foi possível adicionar as menções', 3000);
+          }
         });
       } else if (t.classList.contains('uhub-cmt-copy')) {
         const c = t.closest('.activity-comment');
@@ -16369,6 +17637,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     startWaiting();
     startDrafts();
     acPreKick();
+    syncStatusColor();
     document.documentElement.classList.remove('uhub-boot-pending', 'uhub-boot-head');
     disconnectBootObserver();
   }
@@ -16387,9 +17656,11 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       if (ph) ['width', 'margin-left', 'margin-right', 'box-sizing'].forEach((p) => ph.style.removeProperty(p));
       document.documentElement.classList.remove('uhub-tb-split');
     } catch (e) { try { diag({ kind: 'reset-cb', msg: String(e && e.message || e) }); } catch {} }
+    try { ieClose(false); } catch {}
     resetLite();
     state.applied = false;
     syncReviewMeta();
+    syncStatusColor();
     state.issueKey = null;
     document.documentElement.classList.remove(
       'uhub-wide', 'uhub-att', 'uhub-comments-collapsed', 'uhub-nav-collapsed', 'uhub-narrow', 'uhub-cstack', 'uhub-meta-open'
@@ -16409,6 +17680,8 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     stopAutoRefresh();
     const addComment = gid('addcomment');
     if (addComment) addComment.classList.remove('uhub-pinned-footer', 'uhub-ac-pre', 'uhub-ac-live', 'uhub-ac-open');
+    const acPhEl = gid('uhub-ac-ph');
+    if (acPhEl) acPhEl.remove();
     document.documentElement.style.removeProperty('--uhub-ac-open-h');
     const acStubEl = gid('uhub-ac-stub');
     if (acStubEl) acStubEl.remove();
