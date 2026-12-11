@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jira Uhub - Layout pra Internal Review
 // @namespace    https://jira.uhub.biz/
-// @version      6.81.6
+// @version      6.89.0
 // @description  Layout otimizado e responsivo para issues Internal Review (barra de resumo editavel, painel flutuante de metadados, anexos em largura total e coluna de comentarios), com atualizacao automatica, notificacoes e indicador de status.
 // @author       Efra
 // @match        https://jira.uhub.biz/browse/*
@@ -313,6 +313,7 @@ html.uhub-wide.uhub-nav-collapsed .aui-sidebar .aui-nav > li > .aui-nav-item > .
 html.uhub-wide .issue-container, html.uhub-wide .aui-page-panel, html.uhub-wide .aui-page-panel-inner { max-width: none !important }
 /* o painel nativo soma o padding da nav a 100% de largura e passa ~32px da tela (scroll horizontal fantasma); o layout ja cabe na viewport */
 html.uhub-wide .aui-page-panel { overflow-x: clip !important }
+
 /* Jira fixa body{min-width:990px}: abaixo disso a pagina inteira rolava de lado. No layout otimizado tudo se ajusta a largura da janela. O cabecalho do Jira e responsivo (itens extras vao para "Mais"); o clip so garante que nada dele empurre a pagina. */
 html.uhub-wide body { min-width: 0 !important }
 html.uhub-wide #header .aui-header { overflow-x: clip }
@@ -462,7 +463,7 @@ html.uhub-resizing, html.uhub-resizing * { user-select: none !important; cursor:
 html.uhub-wide #uhub-sidebar { right: calc(var(--uhub-col-gap) + var(--uhub-edge-off, 0px)) }
 html.uhub-wide #addcomment.uhub-pinned-footer { right: calc(var(--uhub-col-gap) + var(--uhub-edge-off, 0px)) !important }
 html.uhub-wide:not(.uhub-beta-open):not(.uhub-comments-collapsed) #uhub-refresh-toast { right: calc(var(--uhub-col-gap) + var(--uhub-edge-off, 0px) + var(--uhub-sidebar-w) / 2) }
-html.uhub-wide.uhub-capped .aui-page-panel { margin-left: var(--uhub-edge-off, 0px) !important; margin-right: var(--uhub-edge-off, 0px) !important }
+html.uhub-wide.uhub-capped .aui-page-panel { width: auto !important; margin-left: var(--uhub-edge-off, 0px) !important; margin-right: var(--uhub-edge-off, 0px) !important }
 /* #addcomment "pinado" no lugar original do DOM Continua filho de .issue-main-column (onde o Jira o criou), mas com position:fixed passa a ser DESENHADO logo abaixo do header "Comentários" da sidebar (topo da coluna) — os comentarios mais recentes ja aparecem no topo da lista (ver "Mais recentes primeiro"), entao o campo de novo comentario faz mais sentido ali perto, em vez de no rodape, longe dos comentarios mais antigos. --uhub-sidebar-content-top = --uhub-header-h (onde a sidebar comeca) + altura do header interno da sidebar (titulo "Comentarios" e botoes), medida dinamicamente (ver watchSidebarHeaderHeight). Isso preserva 100% do JS/listeners nativos do Jira (TinyMCE incluso), que nunca percebem o elemento "saindo" do container original. */
 #addcomment.uhub-pinned-footer { position: fixed !important; left: auto !important; right: var(--uhub-col-gap) !important; bottom: auto !important; top: var(--uhub-sidebar-content-top, 0px) !important; width: var(--uhub-sidebar-w) !important; max-width: var(--uhub-sidebar-w) !important; background: var(--uhub-bg) !important; border-bottom: 1px solid var(--uhub-border) !important; border-left: 1px solid var(--uhub-border) !important; box-shadow: none !important; padding: 10px 14px !important; margin: 0 !important; z-index: max(var(--uhub-z-floor, -100000), calc(var(--uhub-z, 500) + 1)) !important; box-sizing: border-box !important; max-height: 60vh; overflow-y: auto }
 html.uhub-comments-collapsed #addcomment.uhub-pinned-footer { display: none !important }
@@ -798,6 +799,17 @@ html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-rename { positi
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-rename:hover { background: #fff0b3; color: #7a4a00 }
 html.uhub-att:not(.uhub-att-selecting) #attachmentmodule #attachment_thumbnails li.attachment-content:not(:hover):not(:focus-within) .uhub-att-rename { opacity: 0 !important; pointer-events: none !important }
 html:not(.uhub-att) .uhub-att-rename { display: none !important }
+/* Botao (i) de metadados: canto inferior direito da miniatura, so no hover (fica visivel enquanto o painel esta aberto) */
+html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-info { position: absolute; right: 5px; bottom: 5px; z-index: 3; box-sizing: border-box; width: 24px; height: 24px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); color: #42526e; cursor: pointer; transition: opacity 0.12s ease }
+html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-info:hover, html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-info[aria-expanded="true"] { background: #deebff; color: #044099 }
+html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-info:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
+html.uhub-att:not(.uhub-att-selecting) #attachmentmodule #attachment_thumbnails li.attachment-content:not(:hover):not(:focus-within) .uhub-att-info:not([aria-expanded="true"]) { opacity: 0 !important; pointer-events: none !important }
+html:not(.uhub-att) .uhub-att-info { display: none !important }
+/* Painel de metadados aberto pela miniatura: mesmo visual do painel do visualizador */
+#uhub-att-info-host .bv-info-pop { position: fixed; z-index: 2147483050; width: 340px; max-width: calc(100vw - 16px); max-height: min(70vh, calc(100vh - 16px)); overflow: auto; box-sizing: border-box; padding: 10px 12px; background: var(--uhub-bg); color: #172b4d; border: 1px solid var(--uhub-border); border-radius: 4px; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.3); font-size: 12px; line-height: 1.4; text-align: left }
+#uhub-att-info-host .bv-info-pop dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 5px 10px; margin: 0 }
+#uhub-att-info-host .bv-info-pop dt { color: var(--uhub-text-muted); font-weight: 600 }
+#uhub-att-info-host .bv-info-pop dd { margin: 0; overflow-wrap: anywhere }
 #uhub-confirm-backdrop { z-index: 2147483000 !important }
 #uhub-beta-viewer .bv-act-rn:not(:disabled):hover { background: #fff0b3 !important; color: #7a4a00 !important }
 #uhub-beta-viewer .bv-act-dl:not(:disabled):hover { background: #e3fcef !important; color: #006644 !important }
@@ -814,6 +826,109 @@ html:not(.uhub-att) .uhub-att-rename { display: none !important }
 #uhub-beta-viewer .bv-rn { position: absolute; z-index: 2; display: flex; align-items: center; box-sizing: border-box; min-width: 0; border-radius: 3px; background: #ffffff; box-shadow: inset 0 0 0 2px #4c9aff }
 #uhub-beta-viewer .bv-rn-input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; height: 100%; margin: 0; padding: 0 6px; font: inherit; line-height: normal; border: 0; border-radius: 3px; background: transparent; color: #172b4d; box-shadow: none; outline: 0 }
 #uhub-beta-viewer .bv-rn-ext { flex: 0 0 auto; padding-right: 6px; font: inherit; line-height: normal; color: #42526e }
+/* ===== Visualizador: modo escuro (barras em #000). A pagina do PDF, o fundo claro opcional (bv-light-bg) e as setas laterais ficam como estao ===== */
+html #uhub-beta-viewer { color-scheme: dark; --bvd-bg: #000000; --bvd-raised: #1d2125; --bvd-hover: #2c333a; --bvd-line: #22272b; --bvd-bd: #38414a; --bvd-bd-hover: #5a6673; --bvd-text: #b6c2cf; --bvd-strong: #dee4ea; --bvd-muted: #8c9bab; --bvd-accent: #579dff; color: var(--bvd-text) }
+html #uhub-beta-viewer .bv-top { background: var(--bvd-bg) !important; border-bottom-color: var(--bvd-line) !important; box-shadow: none !important; color: var(--bvd-text) !important }
+html #uhub-beta-viewer .bv-subbar { background: var(--bvd-bg) !important; border-color: var(--bvd-line) !important; color: var(--bvd-text) !important }
+html #uhub-beta-viewer .bv-strip { background: var(--bvd-bg) !important; border-top-color: var(--bvd-line) !important; box-shadow: none !important; color: var(--bvd-text) !important }
+html #uhub-beta-viewer .bv-title { color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-meta, html #uhub-beta-viewer .bv-picker-lbl, html #uhub-beta-viewer .bv-subhint, html #uhub-beta-viewer .bv-strip-info span { color: var(--bvd-muted) !important }
+html #uhub-beta-viewer .bv-meta strong, html #uhub-beta-viewer .bv-strip-info strong, html #uhub-beta-viewer .bv-zoom-val { color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-info-btn { color: var(--bvd-muted) !important; background: transparent !important }
+html #uhub-beta-viewer .bv-info-btn:hover, html #uhub-beta-viewer .bv-info-btn[aria-expanded="true"] { background: var(--bvd-hover) !important; color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-info-btn:focus-visible, html #uhub-beta-viewer .bv-icon-btn:focus-visible, html #uhub-beta-viewer .bv-seg button:focus-visible { outline: 2px solid var(--bvd-accent) !important; outline-offset: 1px }
+/* Botoes de icone, zoom, acoes e fechar */
+html #uhub-beta-viewer .bv-icon-btn { background: var(--bvd-raised) !important; border-color: var(--bvd-bd) !important; color: var(--bvd-text) !important; box-shadow: none !important; transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease }
+html #uhub-beta-viewer .bv-icon-btn:hover:not(:disabled) { background: var(--bvd-hover) !important; border-color: var(--bvd-bd-hover) !important; color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-icon-btn.bv-done { background: #164b35 !important; border-color: #216e4e !important; color: #7ee2b8 !important }
+html #uhub-beta-viewer .bv-act-cite:not(:disabled):hover { background: #09326c !important; border-color: #0055cc !important; color: #85b8ff !important }
+html #uhub-beta-viewer .bv-act-rn:not(:disabled):hover { background: #533f04 !important; border-color: #7f5f01 !important; color: #f5cd47 !important }
+html #uhub-beta-viewer .bv-act-dl:not(:disabled):hover { background: #164b35 !important; border-color: #216e4e !important; color: #7ee2b8 !important }
+html #uhub-beta-viewer .bv-act-del:not(:disabled):hover, html #uhub-beta-viewer .bv-icon-btn.bv-close:hover:not(:disabled) { background: #5d1f1a !important; border-color: #ae2e24 !important; color: #fd9891 !important }
+html #uhub-beta-viewer .bv-act-open:hover { background: #352c63 !important; border-color: #5e4db2 !important; color: #b8acf6 !important }
+html #uhub-beta-viewer .bv-act-focus:hover { background: #1d474c !important; border-color: #206a83 !important; color: #9dd9ee !important }
+/* Seletor de modo (o botao ativo mantem o azul) */
+html #uhub-beta-viewer .bv-seg { background: var(--bvd-raised) !important; border-color: var(--bvd-bd) !important; box-shadow: none !important }
+html #uhub-beta-viewer .bv-seg button:not([aria-pressed="true"]) { color: var(--bvd-text) !important; background: transparent !important }
+html #uhub-beta-viewer .bv-seg button:not([aria-pressed="true"]):not(:disabled):hover { background: var(--bvd-hover) !important; color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-seg button[aria-pressed="true"] { color: #ffffff !important }
+html #uhub-beta-viewer select.bv-select { background-color: var(--bvd-raised) !important; border-color: var(--bvd-bd) !important; color: var(--bvd-strong) !important }
+/* Pilulas da comparacao e cabecalhos do lado a lado */
+html #uhub-beta-viewer .bv-pill { background: var(--bvd-raised) !important; border-color: var(--bvd-bd) !important; color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-pill.bv-pill-b { background: #454f59 !important; border-color: #5a6673 !important; color: #ffffff !important }
+html #uhub-beta-viewer .bv-sbs-head { background: var(--bvd-bg) !important; border-color: var(--bvd-line) !important; color: var(--bvd-text) !important }
+html #uhub-beta-viewer .bv-sbs-head strong { color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-sbs-pane + .bv-sbs-pane .bv-sbs-head { background: #454f59 !important; color: #ffffff !important }
+html #uhub-beta-viewer .bv-sbs-rm { color: var(--bvd-muted) !important }
+html #uhub-beta-viewer .bv-sbs-rm:hover { background: #5d1f1a !important; color: #fd9891 !important }
+/* Painel de metadados (i) e caixa de renomear */
+html #uhub-beta-viewer .bv-info-pop { background: #161a1d !important; border-color: var(--bvd-bd) !important; color: var(--bvd-text) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important }
+html #uhub-beta-viewer .bv-info-pop dt { color: var(--bvd-muted) !important }
+html #uhub-beta-viewer .bv-info-pop dd { color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-rn { background: var(--bvd-raised) !important; box-shadow: inset 0 0 0 2px var(--bvd-accent) !important }
+html #uhub-beta-viewer .bv-rn-input { color: var(--bvd-strong) !important; caret-color: var(--bvd-accent) }
+html #uhub-beta-viewer .bv-rn-input::selection { background: #0055cc; color: #ffffff }
+html #uhub-beta-viewer .bv-rn-ext { color: var(--bvd-muted) !important }
+/* Navegador de paginas do PDF */
+html #uhub-beta-viewer .bv-pdf-navbox { background: #161a1d !important; border-color: var(--bvd-bd) !important; color: var(--bvd-strong) !important; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important }
+html #uhub-beta-viewer .bv-pdf-navbox button { color: var(--bvd-text) !important; background: transparent !important }
+html #uhub-beta-viewer .bv-pdf-navbox button:hover:not(:disabled) { background: var(--bvd-hover) !important; color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-pdf-navbox .bv-pdf-cur { background: var(--bvd-raised) !important; border-color: var(--bvd-bd) !important; color: var(--bvd-strong) !important }
+/* Carrossel de miniaturas */
+html #uhub-beta-viewer .bv-strip-item { background: #101214 !important; border-color: var(--bvd-line) !important }
+html #uhub-beta-viewer .bv-strip-item:hover { background: var(--bvd-raised) !important; border-color: var(--bvd-bd-hover) !important }
+html #uhub-beta-viewer .bv-strip-item.bv-strip-active { background: #09326c !important; border-color: var(--bvd-accent) !important }
+html #uhub-beta-viewer .bv-strip-thumb { background: #161a1d !important }
+html #uhub-beta-viewer .bv-strip-name { color: var(--bvd-muted) !important }
+html #uhub-beta-viewer .bv-strip-item.bv-strip-active .bv-strip-name, html #uhub-beta-viewer .bv-strip-item:hover .bv-strip-name { color: var(--bvd-strong) !important }
+html #uhub-beta-viewer .bv-strip-chk { background: rgba(0, 0, 0, 0.72) !important; box-shadow: 0 0 0 1px var(--bvd-bd) !important }
+/* Seletor de modo: sem contorno; "Leitor 1:1" so aparece quando NAO e o modo atual (grupo some se sobrar so ele) */
+html #uhub-beta-viewer .bv-seg { border-color: transparent !important; outline: 0 !important; box-shadow: none !important }
+html #uhub-beta-viewer .bv-seg button { border: 0 !important; outline: 0 !important; box-shadow: none !important }
+html #uhub-beta-viewer .bv-seg button:focus-visible { outline: 2px solid var(--bvd-accent) !important; outline-offset: -2px !important }
+html #uhub-beta-viewer .bv-seg button[aria-pressed="true"][title*="(1:1)"] { display: none !important }
+html #uhub-beta-viewer .bv-seg:not(:has(button:not([aria-pressed="true"][title*="(1:1)"]))) { display: none !important }
+/* Zoom: largura fixa pelo maior texto possivel ("Auto · Ajustar"), nunca muda ao trocar o valor */
+html #uhub-beta-viewer .bv-zoom-val { box-sizing: border-box !important; width: 118px !important; min-width: 118px !important; max-width: 118px !important; padding: 0 8px !important; justify-content: center !important; overflow: hidden }
+/* Comparacao: nomes dos arquivos acima das imagens, nunca por cima */
+html #uhub-beta-viewer .bv-stage:has(> .bv-curtain-wrap) { padding-top: 62px !important }
+html #uhub-beta-viewer .bv-curtain-badges { position: absolute !important; top: -42px !important; left: 0 !important; right: 0 !important; height: 32px !important; padding: 0 !important }
+html #uhub-beta-viewer .bv-flip-banner { position: static !important; margin: 0 0 10px !important; padding: 0 !important; justify-content: center !important }
+html #uhub-beta-viewer .bv-sbs-head { position: relative !important; top: auto !important; left: auto !important; align-self: flex-start; flex: 0 0 auto; margin: 10px 12px 0 !important }
+/* Cortina: linha divisoria translucida (a alca continua visivel) */
+html #uhub-beta-viewer .bv-curtain-line { background: rgba(255, 255, 255, 0.35) !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) !important }
+/* Modo claro: a interface fica clara (como antes), o fundo continua escuro */
+html #uhub-beta-viewer.bv-light-bg { color-scheme: light; --bvd-bg: #ffffff; --bvd-raised: #f7f8f9; --bvd-hover: #deebff; --bvd-line: #dfe1e6; --bvd-bd: #dfe1e6; --bvd-bd-hover: #b3d4ff; --bvd-text: #42526e; --bvd-strong: #172b4d; --bvd-muted: #6b778c; --bvd-accent: #4c9aff; color: #172b4d; background: rgba(0, 0, 0, 0.86) !important }
+html #uhub-beta-viewer.bv-light-bg .bv-top { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important }
+html #uhub-beta-viewer.bv-light-bg .bv-icon-btn:hover:not(:disabled) { color: #044099 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-icon-btn.bv-done { background: #e3fcef !important; border-color: #abf5d1 !important; color: #006644 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-cite:not(:disabled):hover { background: #deebff !important; border-color: #b3d4ff !important; color: #044099 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-rn:not(:disabled):hover { background: #fff0b3 !important; border-color: #ffe380 !important; color: #7a4a00 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-dl:not(:disabled):hover { background: #e3fcef !important; border-color: #abf5d1 !important; color: #006644 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-del:not(:disabled):hover, html #uhub-beta-viewer.bv-light-bg .bv-icon-btn.bv-close:hover:not(:disabled) { background: #ffebe6 !important; border-color: #ffbdad !important; color: #bf2600 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-open:hover { background: #eae6ff !important; border-color: #c0b6f2 !important; color: #403294 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-act-focus:hover { background: #e6fcff !important; border-color: #79e2f2 !important; color: #008da6 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-pill.bv-pill-b, html #uhub-beta-viewer.bv-light-bg .bv-sbs-pane + .bv-sbs-pane .bv-sbs-head { background: #42526e !important; border-color: #344563 !important; color: #ffffff !important }
+html #uhub-beta-viewer.bv-light-bg .bv-sbs-rm:hover { background: #ffebe6 !important; color: #bf2600 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-info-pop, html #uhub-beta-viewer.bv-light-bg .bv-pdf-navbox { background: #ffffff !important; box-shadow: 0 8px 24px rgba(9, 30, 66, 0.3) !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-item { background: #f7f8f9 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-item:hover { background: #f4f5f7 !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-item.bv-strip-active { background: #deebff !important; border-color: #0052cc !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-thumb { background: #ffffff !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-chk { background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 2px rgba(9, 30, 66, 0.25) !important }
+html #uhub-beta-viewer.bv-light-bg .bv-rn-input::selection { background: #b3d4ff; color: #172b4d }
+html #uhub-beta-viewer.bv-light-bg .bv-side-nav, html #uhub-beta-viewer.bv-light-bg .bv-side-nav:hover:not(:disabled), html #uhub-beta-viewer.bv-light-bg .bv-side-nav:active:not(:disabled), html #uhub-beta-viewer.bv-light-bg .bv-side-nav:focus-visible { color: #ffffff !important }
+html #uhub-beta-viewer.bv-light-bg .bv-pdf-msg { color: #ffffff !important }
+html #uhub-beta-viewer.bv-light-bg .bv-single-wrap img, html #uhub-beta-viewer.bv-light-bg .bv-curtain-wrap, html #uhub-beta-viewer.bv-light-bg .bv-flip-stage { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55) !important; background: repeating-conic-gradient(#262626 0% 25%, #1a1a1a 0% 50%) 50% / 16px 16px !important }
+html #uhub-beta-viewer.bv-light-bg .bv-sbs-scroll img { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) !important; background: repeating-conic-gradient(#262626 0% 25%, #1a1a1a 0% 50%) 50% / 16px 16px !important }
+html #uhub-beta-viewer.bv-light-bg .bv-pdf-page { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important }
+/* Zips na faixa: fundo escuro tingido com a cor do zip (claro no modo claro); a cor de cada zip volta nas bordas */
+html #uhub-beta-viewer .bv-strip-sec { background: color-mix(in srgb, var(--bv-zc, #0052cc) 16%, #000000) !important }
+html #uhub-beta-viewer.bv-light-bg .bv-strip-sec { background: color-mix(in srgb, var(--bv-zc, #0052cc) 8%, #ffffff) !important }
+html #uhub-beta-viewer .bv-strip-item.bv-strip-zip { border-color: var(--bv-zc, var(--bvd-accent)) !important }
+html #uhub-beta-viewer .bv-strip-item.bv-strip-child { border-top-color: var(--bv-zc, var(--bvd-accent)) !important }
+/* Cortina: a imagem A sempre ocupa exatamente a largura da cortina (outra rotina fixava 888px com o respiro antigo) */
+html #uhub-beta-viewer .bv-curtain-wrap img.bv-img-a { width: 100% !important; max-width: none !important; height: auto !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-delete a .aui-icon { display: none !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-delete a::before { content: ""; display: block; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4h11M6 4V2.8c0-.4.3-.8.8-.8h2.4c.5 0 .8.4.8.8V4M4 4l.6 8.7c.1.7.6 1.3 1.4 1.3h4c.8 0 1.3-.6 1.4-1.3L12 4M6.7 6.8v4.4M9.3 6.8v4.4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4h11M6 4V2.8c0-.4.3-.8.8-.8h2.4c.5 0 .8.4.8.8V4M4 4l.6 8.7c.1.7.6 1.3 1.4 1.3h4c.8 0 1.3-.6 1.4-1.3L12 4M6.7 6.8v4.4M9.3 6.8v4.4'/%3E%3C/svg%3E") center / contain no-repeat }
 html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-att-busy { opacity: 0.55; pointer-events: none }
@@ -834,8 +949,10 @@ html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-inspect:hover {
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-att-inspect:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px }
 html:not(.uhub-att) .uhub-att-inspect { display: none !important }
 /* Previa de zip: mini miniaturas das imagens de dentro (1 a 4, com +N) no lugar do icone de arquivo */
-html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-zp-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 6px !important; bottom: 6px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
-html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp { box-sizing: border-box; width: 100%; height: 100%; padding: 0; display: grid; gap: 2px; background: #ffffff }
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-zp-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 5px !important; bottom: 5px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-zp-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon { display: flex !important; align-items: center; justify-content: center; padding: 0 !important; text-indent: 0 !important; line-height: 1 !important; overflow: hidden !important; font-size: 16px !important; color: #42526e !important }
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-zp-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon::before { position: static !important; margin: 0 !important; width: auto !important; height: auto !important; font-size: 16px !important; line-height: 1 !important; color: inherit !important; transform: none !important }
+html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp { box-sizing: border-box; width: 100%; height: 100%; padding: clamp(6px, 4.5%, 12px); display: grid; gap: clamp(3px, 1.5%, 6px); background: #f4f5f7 }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp-1 { grid-template: 1fr / 1fr }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp-2 { grid-template: 1fr / 1fr 1fr }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp-3, html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp-4 { grid-template: 1fr 1fr / 1fr 1fr }
@@ -845,11 +962,11 @@ html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .atta
 html.uhub-att #attachmentmodule #attachment_thumbnails .attachment-content .attachment-thumb .uhub-zp-1 .uhub-zp-cell img { object-fit: contain !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-zp-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(9, 30, 66, 0.62); color: #ffffff; font-size: 13px; font-weight: 600 }
 /* Previa de PDF: 1a pagina como thumb, com o icone original do Jira no canto (igual aos zips) */
-html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-pdf-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 6px !important; bottom: 6px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-pdf-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 5px !important; bottom: 5px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-pdfp { box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; background: #ffffff }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-pdfp canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center }
 /* Previa de video: 1o quadro como thumb, icone original no canto e botao de play no centro */
-html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 6px !important; bottom: 6px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on .attachment-thumb a > .attachment-thumbnail-icon { position: absolute !important; left: 5px !important; bottom: 5px !important; top: auto !important; right: auto !important; z-index: 3; box-sizing: border-box !important; width: 24px !important; height: 24px !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 3px !important; object-fit: contain; display: block !important; border-radius: 4px; background: rgba(255, 255, 255, 0.92) !important; box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); pointer-events: none }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-vidp { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; background: #172b4d }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-vidp video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-vidp.uhub-vidp-play::after { display: none }
@@ -857,8 +974,8 @@ html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-vidp-bar { position
 html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon { display: flex !important; align-items: center; justify-content: center; text-indent: 0 !important; line-height: 1 !important; overflow: hidden !important; font-size: 16px !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon::before { position: static !important; margin: 0 !important; width: auto !important; height: auto !important; font-size: 16px !important; line-height: 1 !important; transform: none !important }
 html.uhub-att #attachmentmodule #attachment_thumbnails .uhub-vidp::after { content: ""; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: rgba(9, 30, 66, 0.62) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23fff' d='M6 4.5v7l5.5-3.5z'/%3E%3C/svg%3E") center / 22px no-repeat; pointer-events: none }
-/* Sem icone de tipo de arquivo no canto das miniaturas (zip, PDF, video) e sem selo "novo" */
-html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-zp-on .attachment-thumb a > .attachment-thumbnail-icon, html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-pdf-on .attachment-thumb a > .attachment-thumbnail-icon, html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on .attachment-thumb a > .attachment-thumbnail-icon, html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon { display: none !important }
+/* Sem icone de tipo no canto das miniaturas de PDF e video e sem selo "novo". Zip mostra o icone do tipo no canto inferior esquerdo (regra da previa de zip) */
+html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-pdf-on .attachment-thumb a > .attachment-thumbnail-icon, html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on .attachment-thumb a > .attachment-thumbnail-icon, html.uhub-att #attachmentmodule #attachment_thumbnails li.uhub-vid-on.attachment-content .attachment-thumb a > span.attachment-thumbnail-icon { display: none !important }
 #attachment_thumbnails .uhub-att-new { display: none !important }
 /* Visualizador Unificado BETA: alinhado ao sistema visual AUI do Jira */
 #uhub-beta-viewer { position: fixed; inset: 0; z-index: 2147483100; background: rgba(0, 0, 0, 0.86); color: #172b4d; display: flex; flex-direction: column; font-family: inherit; font-size: 13px; transition: background 0.16s ease }
@@ -1177,6 +1294,10 @@ html.uhub-wide.uhub-cstack #uhub-review-meta { order: -1 }
 #uhub-review-meta .rm-val:not(:has(> .active)) > * { max-height: 24px }
 #uhub-review-meta .aui-avatar, #uhub-review-meta .aui-avatar .aui-avatar-inner { width: 24px !important; height: 24px !important; line-height: 0 }
 #uhub-review-meta .aui-avatar img { width: 100% !important; height: 100% !important }
+/* Lapis (overlay-icon, 24px) nunca sobre o texto: area reservada = 24px do icone + 4px de respiro. Nomes longos em telas estreitas sao cortados dentro do proprio bloco, antes do lapis */
+html #uhub-review-meta .rm-val > .editable-field:not(.active) { padding-right: 28px !important; max-width: 100%; flex: 1 1 auto; box-sizing: border-box }
+html #uhub-review-meta .rm-val > .editable-field:not(.active) > .overlay-icon { top: 50% !important; bottom: auto !important; margin: 0 !important; transform: translateY(-50%) }
+html #uhub-review-meta .rm-val > .editable-field:not(.active) > .user-hover { flex: 0 1 auto; min-width: 0; overflow: hidden }
 #uhub-review-meta .rm-priority .rm-val img { width: 16px !important; height: 16px !important }
 #uhub-review-meta .rm-label { line-height: 16px }
 /* Descricao: o Jira prepara a edicao segundos depois de abrir e aplica margem e espacamento no bloco (ele andava 5px). Zerados desde o inicio; o destaque do hover e desenhado por fora (box-shadow), sem empurrar nada */
@@ -1267,6 +1388,8 @@ html.uhub-wide header#stalker #edit-issue { order: 3 }
 html.uhub-wide header#stalker #opsbar-opsbar-admin .aui-button { order: 4 }
 html.uhub-wide header#stalker #opsbar-operations_more { order: 7 }
 html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-inner::after { content: none !important; display: none !important }
+/* Clearfix nativos (::before/::after) dos grupos em display:contents viravam itens invisiveis da linha e somavam gap (1a fileira deslocada ~20px) */
+html.uhub-wide header#stalker .ops-menus.aui-toolbar2 :is(.aui-toolbar2-primary, .aui-toolbar2-secondary, .aui-toolbar2-primary > li, .aui-toolbar2-secondary > :not(.aui-button), .aui-buttons:not(.aui-button))::before, html.uhub-wide header#stalker .ops-menus.aui-toolbar2 :is(.aui-toolbar2-primary, .aui-toolbar2-secondary, .aui-toolbar2-primary > li, .aui-toolbar2-secondary > :not(.aui-button), .aui-buttons:not(.aui-button))::after { content: none !important; display: none !important }
 html.uhub-wide header#stalker #uhub-watch-btn { margin-left: auto !important }
 html.uhub-wide header#stalker #uhub-tools-btn { order: 8 }
 html.uhub-wide header#stalker .ops-menus.aui-toolbar2 .aui-toolbar2-secondary .aui-button { order: 9 }
@@ -1346,7 +1469,9 @@ html.uhub-wide.uhub-cstack #uhub-sidebar-scroll { order: 5; grid-column: 1 / -1;
 /* Abas da atividade: todas numa linha so sempre que cabem; se a ordenacao nao couber ao lado, ela desce
    (a direita) em vez de espremer as abas em duas linhas. As abas so quebram quando nem sozinhas cabem. */
 #uhub-sidebar-scroll .tabwrap { flex-wrap: wrap; row-gap: 2px }
-#uhub-sidebar-scroll .tabwrap > .tabs-menu { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; padding-right: 0 !important }
+#uhub-sidebar-scroll .tabwrap > .tabs-menu { flex: 0 1 auto; max-width: 100%; flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-right: 0 !important }
+#uhub-sidebar-scroll .tabwrap > .tabs-menu::-webkit-scrollbar { display: none }
+#uhub-sidebar-scroll .tabwrap > .tabs-menu > li { flex: 0 0 auto }
 #uhub-sidebar-scroll .tabwrap > .sortwrap { margin-left: auto }
 /* Ordem dos comentarios: so o icone, na mesma linha das abas e alinhado a direita */
 #uhub-sidebar-scroll .tabwrap { display: flex !important; flex-wrap: nowrap; align-items: center }
@@ -1356,9 +1481,9 @@ html.uhub-wide.uhub-cstack #uhub-sidebar-scroll { order: 5; grid-column: 1 / -1;
 #uhub-sidebar-scroll .sortwrap #sort-button { margin: 0; padding: 0 6px; min-width: 0 }
 /* painel mais estreito: espacamento compacto entre as abas (cabem numa linha antes de precisar quebrar) */
 #uhub-sidebar-scroll { container-type: inline-size }
-@container (max-width: 580px) { #uhub-sidebar-scroll #issue-tabs > li > a { padding-left: 6px !important; padding-right: 6px !important } }
-@container (max-width: 500px) { #uhub-sidebar-scroll #issue-tabs > li > a { padding-left: 4px !important; padding-right: 4px !important } }
-@container (max-width: 440px) { #uhub-sidebar-scroll #issue-tabs > li > a { font-size: 13px !important; padding-left: 3px !important; padding-right: 3px !important } }
+@container (max-width: 620px) { #uhub-sidebar-scroll #issue-tabs > li > a { padding-left: 6px !important; padding-right: 6px !important } }
+@container (max-width: 560px) { #uhub-sidebar-scroll #issue-tabs > li > a { padding-left: 4px !important; padding-right: 4px !important } }
+@container (max-width: 480px) { #uhub-sidebar-scroll #issue-tabs > li > a { padding-left: 3px !important; padding-right: 3px !important } }
 /* Selecao de anexos: visivel no hover ou quando ja ha ao menos 1 anexo selecionado */
 html.uhub-att #attachment_thumbnails .uhub-att-sel { position: absolute; top: 5px; left: 5px; z-index: 3; box-sizing: border-box; width: 24px; height: 24px; margin: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 3px rgba(9, 30, 66, 0.25); cursor: pointer; transition: opacity 0.12s ease, background 0.12s ease }
 html.uhub-att:not(.uhub-att-selecting) #attachment_thumbnails li.attachment-content:not(:hover):not(:focus-within) .uhub-att-sel { opacity: 0; pointer-events: none }
@@ -1836,6 +1961,28 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   let lastLayout = null;
   function applyResponsive() {
     const root = document.documentElement;
+    try {
+      const wKey = () => `${document.documentElement.clientWidth}|${document.body ? document.body.clientWidth : 0}`;
+      applyResponsive.w = wKey();
+      if (!applyResponsive.ro && typeof ResizeObserver === 'function' && document.body) {
+        applyResponsive.n = 0;
+        applyResponsive.t = 0;
+        applyResponsive.ro = new ResizeObserver(() => {
+          try {
+            const w = wKey();
+            if (w === applyResponsive.w || !state.applied) return;
+            const now = performance.now();
+            if (now - applyResponsive.t > 1000) { applyResponsive.t = now; applyResponsive.n = 0; }
+            applyResponsive.n += 1;
+            if (applyResponsive.n > 4) return;
+            applyResponsive();
+            measureEdgeFix();
+          } catch (e) { chatResizeLog(e); }
+        });
+        applyResponsive.ro.observe(root);
+        applyResponsive.ro.observe(document.body);
+      }
+    } catch (e) { chatResizeLog(e); }
     applyNarrow(root.clientWidth || window.innerWidth);
     const L = computeLayout();
     lastLayout = L;
@@ -2401,7 +2548,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     '.issuePanelWrapper',
   ];
   const ACTIVE_TAB_SEC = 1;
-  const AUTO_DEFAULTS = { autoRefresh: true, autoRefreshSec: 15, notifyEnabled: true, notifyWhenFocused: true, notifyAutoSec: 30, reminderEnabled: true, reminderMin: 30, attProportional: true, attGroup: 'stack', attSens: 'normal', dueReminder: true, dueHour: 8, sendCheck: true, narrowLayout: 'drawer', betaViewer: true, sharedPolling: true };
+  const AUTO_DEFAULTS = { autoRefresh: true, autoRefreshSec: 15, notifyEnabled: true, notifyWhenFocused: true, notifyAutoSec: 30, reminderEnabled: true, reminderMin: 30, attProportional: true, attGroup: 'stack', attSens: 'normal', dueReminder: true, dueHour: 8, sendCheck: true, narrowLayout: 'drawer', betaViewer: true, sharedPolling: true, autoPrioritize: true };
   const AUTO_CHOICES = { attGroup: ['off', 'stack', 'frame'], attSens: ['estrito', 'normal', 'amplo'], narrowLayout: ['drawer', 'stack'] };
   const AUTO_LIMITS = { autoRefreshSec: { min: 15, max: 300 }, reminderMin: { min: 5, max: 120 }, notifyAutoSec: { min: 5, max: 120 }, dueHour: { min: 0, max: 23 } };
   const MAX_BACKOFF_SEC = 300;
@@ -2455,6 +2602,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     dueHour: loadPref('dueHour'),
     sendCheck: loadPref('sendCheck'),
     narrowLayout: loadPref('narrowLayout'),
+    autoPrioritize: loadPref('autoPrioritize'),
     betaViewer: true, // sempre ativo (não configurável)
     sharedPolling: true, // sempre ativa (não configurável)
   };
@@ -4890,7 +5038,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   // Prioritize automatico: quando VOCE muda o status para "Prioritize" (botao #opsbar-transitions_more), a
   // Prioridade vai para "Highest" e o "Ficar pronto" para o dia de hoje (REST, igual ao botao de trocar).
   // Detecta pela troca do texto do botao de status com a pagina aberta; mudanca feita por outra pessoa nao conta.
-  const prioritizeState = { key: '', text: '', busy: false, timer: 0 };
+  const prioritizeState = { key: '', text: '', busy: false, timer: 0, pendTry: 0 };
   function prioritizeLog(e) {
     try { diag({ kind: 'prioritize', err: String((e && e.message) || e) }); } catch {}
   }
@@ -4902,6 +5050,57 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  // Pendencia salva (15 min): se a rede falhar ou a aba fechar no meio, a proxima abertura da issue conclui o ajuste
+  const PRIO_PEND_KEY = 'uhub-prio-pending';
+  function prioritizePend(key, on) {
+    try {
+      let m = {};
+      try { m = JSON.parse(GM_getValue(PRIO_PEND_KEY, '{}')) || {}; } catch (e) { m = {}; }
+      const now = Date.now();
+      Object.keys(m).forEach((k) => { if (!(now - Number(m[k]) < 900000)) delete m[k]; });
+      if (on === undefined) return !!m[key];
+      if (on) m[key] = now; else delete m[key];
+      GM_setValue(PRIO_PEND_KEY, JSON.stringify(m));
+    } catch (e) { prioritizeLog(e); }
+    return false;
+  }
+  const prioritizeWait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A tela mostra o que o Jira gravou? (prioridade pelo texto, data pelo <time datetime>)
+  function prioritizeScreenOk(wantPrio, wantDue) {
+    try {
+      const p = gid('priority-val');
+      const d = gid('due-date');
+      const t = d ? d.querySelector('time[datetime]') : null;
+      const pOk = !wantPrio || !p || String(cleanText(p.textContent) || '').trim().toLowerCase() === wantPrio;
+      const dOk = !wantDue || !d || !!(t && String(t.getAttribute('datetime') || '').slice(0, 10) === wantDue);
+      return pOk && dOk;
+    } catch (e) { prioritizeLog(e); return true; }
+  }
+  // Troca #priority-val e #due-date pelos da pagina nova do Jira (Detalhes nao entra na atualizacao automatica)
+  async function prioritizePaint(wantPrio, wantDue) {
+    for (let i = 0; i < 4; i += 1) {
+      try {
+        if (prioritizeScreenOk(wantPrio, wantDue)) return true;
+        await prioritizeWait(i ? 2000 : 800);
+        if (prioritizeScreenOk(wantPrio, wantDue)) return true;
+        const doc = await fetchIssuePageDoc();
+        ['priority-val', 'due-date'].forEach((id) => {
+          try {
+            const cur = gid(id);
+            if (cur && !cur.classList.contains('active') && !cur.classList.contains('saving')) replaceById(doc, id);
+          } catch (e) { prioritizeLog(e); }
+        });
+        try { syncReviewMeta(); } catch (e) { prioritizeLog(e); }
+        try { renderDueChip(); } catch (e) { prioritizeLog(e); }
+      } catch (e) {
+        prioritizeLog(e);
+        if (e && e.kind === 'session') return false;
+      }
+    }
+    const ok = prioritizeScreenOk(wantPrio, wantDue);
+    if (!ok) prioritizeLog('tela nao atualizou apos 4 tentativas');
+    return ok;
   }
   async function prioritizeRun(key) {
     const st = prioritizeState;
@@ -4916,7 +5115,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       };
       const data = await get(`${base}?fields=status,priority,duedate&expand=editmeta&_=${Date.now()}`);
       const f = (data && data.fields) || {};
-      if (String((f.status && f.status.name) || '').trim().toLowerCase() !== 'prioritize') return;
+      if (String((f.status && f.status.name) || '').trim().toLowerCase() !== 'prioritize') { prioritizePend(key, false); return; }
       let meta = data && data.editmeta && data.editmeta.fields;
       if (!meta) {
         try { const d2 = await get(`${base}/editmeta?_=${Date.now()}`); meta = d2 && d2.fields; } catch (e) { prioritizeLog(e); }
@@ -4936,28 +5135,55 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       if (!canPrio) warns.push('Prioridade não editável');
       else if (!prio) warns.push('prioridade Highest não encontrada');
       if (!canDue) warns.push('data não editável');
+      const wantPrio = canPrio && prio ? 'highest' : '';
+      const wantDue = canDue ? today : '';
       if (!Object.keys(fields).length) {
+        prioritizePend(key, false);
         if (warns.length) showToast(`Prioritize: ${warns.join(' · ')}`, 4000);
+        try { await prioritizePaint(wantPrio, wantDue); } catch (e) { prioritizeLog(e); }
         return;
       }
-      const res = await fetch(base, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Atlassian-Token': 'no-check', Accept: 'application/json' },
-        body: JSON.stringify({ fields }),
-      });
-      if (!res.ok && res.status !== 204) {
-        let det = '';
+      let done = false;
+      let lastErr = '';
+      for (let i = 0; i < 3 && !done; i += 1) {
+        if (i) await prioritizeWait(1500 * i);
+        const res = await fetch(base, {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-Atlassian-Token': 'no-check', Accept: 'application/json' },
+          body: JSON.stringify({ fields }),
+        });
+        if (!res.ok && res.status !== 204) {
+          lastErr = `HTTP ${res.status}`;
+          try {
+            const j = await res.json();
+            const det = (j && j.errors && Object.values(j.errors).join('; ')) || (j && j.errorMessages && j.errorMessages.join('; ')) || '';
+            if (det) lastErr = det;
+          } catch {}
+          prioritizeLog(`PUT ${lastErr}`);
+          if (res.status === 400 || res.status === 403 || res.status === 404) { prioritizePend(key, false); break; }
+          continue;
+        }
         try {
-          const j = await res.json();
-          det = (j && j.errors && Object.values(j.errors).join('; ')) || (j && j.errorMessages && j.errorMessages.join('; ')) || '';
-        } catch {}
-        showToast(det ? `Prioritize: não foi possível ajustar (${det})` : `Prioritize: não foi possível ajustar (HTTP ${res.status})`, 4500);
+          const chk = await get(`${base}?fields=priority,duedate&_=${Date.now()}`);
+          const cf = (chk && chk.fields) || {};
+          const pOk = !fields.priority || String((cf.priority && cf.priority.name) || '').trim().toLowerCase() === 'highest';
+          const dOk = !fields.duedate || String(cf.duedate || '').slice(0, 10) === today;
+          done = pOk && dOk;
+          if (!done) { lastErr = 'o Jira não confirmou a gravação'; prioritizeLog(lastErr); }
+        } catch (e) { lastErr = String((e && e.message) || e); prioritizeLog(e); }
+      }
+      if (!done) {
+        showToast(`Prioritize: não foi possível ajustar (${lastErr || 'erro desconhecido'})`, 6000);
         return;
       }
+      prioritizePend(key, false);
       try { await refreshComments(); } catch (e) { prioritizeLog(e); }
+      let painted = false;
+      try { painted = await prioritizePaint(wantPrio, wantDue); } catch (e) { prioritizeLog(e); }
       try { syncReviewMeta(); } catch (e) { prioritizeLog(e); }
-      showToast(warns.length ? `Prioritize aplicado (${warns.join(' · ')})` : '⚡ Prioritize: prioridade Highest e data de hoje aplicadas', 3500);
+      if (!painted) showToast('Prioritize gravado no Jira, mas a tela não atualizou: recarregue a página', 6000);
+      else showToast(warns.length ? `Prioritize aplicado (${warns.join(' · ')})` : '⚡ Prioritize: prioridade Highest e data de hoje aplicadas', 3500);
     } catch (e) {
       prioritizeLog(e);
       showToast('Prioritize: falha ao ajustar prioridade e data', 3500);
@@ -4970,6 +5196,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const author = await lastStatusChangeAuthor(key);
       const me = currentUser();
       if (author && me && author.name !== me) return;
+      prioritizePend(key, true);
       await prioritizeRun(key);
     } catch (e) { prioritizeLog(e); }
   }
@@ -4979,6 +5206,13 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const text = prioritizeStatusText();
       if (!key || !text) return;
       const st = prioritizeState;
+      if (text === 'prioritize' && state.applied && !st.busy && Date.now() - st.pendTry > 20000 && prioritizePend(key)) {
+        st.pendTry = Date.now();
+        st.key = key;
+        st.text = text;
+        prioritizeRun(key);
+        return;
+      }
       if (st.key !== key) { st.key = key; st.text = text; return; }
       if (text === st.text) return;
       const prev = st.text;
@@ -4993,6 +5227,111 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       prioritizeState.timer = setTimeout(() => { prioritizeState.timer = 0; prioritizeCheck(); }, 300);
     });
     prioritizeMo.observe(document, { childList: true, subtree: true, characterData: true });
+  } catch (e) { prioritizeLog(e); }
+  // Prioritize automatico do dia (a partir das 7:00): issues em "Ready for QA" com "Ficar pronto" = hoje, em que voce e
+  // responsavel, solicitante ou seguidor, vao para Prioritize + Highest. Ja em Prioritize sem Highest: so a prioridade.
+  // Uma aba por vez (trava no GM), a cada 5 min; cada issue no maximo 1x por dia (3 falhas = desiste no dia). Desligavel nos Ajustes.
+  const AP_ID = Math.random().toString(36).slice(2);
+  const AP_LAST_KEY = 'uhub-autoprio-last';
+  const AP_DONE_KEY = 'uhub-autoprio-done';
+  const AP_W = { 'Content-Type': 'application/json', 'X-Atlassian-Token': 'no-check', Accept: 'application/json' };
+  const apFails = new Map();
+  let apBusy = false;
+  function apDone(today, key) {
+    try {
+      let d = {};
+      try { d = JSON.parse(GM_getValue(AP_DONE_KEY, '{}')) || {}; } catch (e) { d = {}; }
+      if (d.date !== today || !Array.isArray(d.keys)) d = { date: today, keys: [] };
+      if (key === undefined) return d.keys;
+      if (!d.keys.includes(key)) d.keys.push(key);
+      GM_setValue(AP_DONE_KEY, JSON.stringify(d));
+      return d.keys;
+    } catch (e) { prioritizeLog(e); return []; }
+  }
+  async function apJson(url, opt) {
+    const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }, opt || {}));
+    if (r.status === 401) throw new Error('sessao');
+    if (!r.ok) {
+      let det = `HTTP ${r.status}`;
+      try {
+        const j = await r.json();
+        const m = (j && j.errorMessages && j.errorMessages.join('; ')) || (j && j.errors && Object.values(j.errors).join('; '));
+        if (m) det = m;
+      } catch {}
+      throw new Error(det);
+    }
+    if (r.status === 204) return null;
+    try { return await r.json(); } catch (e) { return null; }
+  }
+  async function apSetHighest(base) {
+    const em = await apJson(`${base}/editmeta?_=${Date.now()}`);
+    const meta = (em && em.fields) || {};
+    if (!meta.priority) throw new Error('Prioridade não editável');
+    const allowed = Array.isArray(meta.priority.allowedValues) ? meta.priority.allowedValues : [];
+    const hit = allowed.find((p) => p && String(p.name || '').trim().toLowerCase() === 'highest');
+    if (allowed.length && !hit) throw new Error('prioridade Highest não encontrada');
+    const prio = hit ? (hit.id !== undefined ? { id: String(hit.id) } : { name: String(hit.name) }) : { name: 'Highest' };
+    await apJson(base, { method: 'PUT', headers: AP_W, body: JSON.stringify({ fields: { priority: prio } }) });
+  }
+  async function autoPrioTick() {
+    if (apBusy || !prefs.autoPrioritize) return;
+    try {
+      if (new Date().getHours() < 7) return;
+      const last = String(GM_getValue(AP_LAST_KEY, '') || '');
+      if (Date.now() - (parseInt(last, 10) || 0) < 300000) return;
+      const stamp = `${Date.now()}:${AP_ID}`;
+      GM_setValue(AP_LAST_KEY, stamp);
+      apBusy = true;
+      await prioritizeWait(400);
+      if (String(GM_getValue(AP_LAST_KEY, '') || '') !== stamp) return;
+      const today = prioritizeToday();
+      const jql = `duedate = "${today}" AND (status = "Ready for QA" OR (status = "Prioritize" AND priority != "Highest")) AND (assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())`;
+      const data = await apJson(`${jiraBaseUrl()}/rest/api/2/search?jql=${encodeURIComponent(jql)}&fields=status,priority&maxResults=100&_=${Date.now()}`);
+      const list = data && Array.isArray(data.issues) ? data.issues : [];
+      const done = apDone(today);
+      const ok = [];
+      for (const it of list) {
+        const key = String((it && it.key) || '').toUpperCase();
+        if (!key || done.includes(key)) continue;
+        const f = (it && it.fields) || {};
+        const st = String((f.status && f.status.name) || '').trim().toLowerCase();
+        if (st !== 'ready for qa' && st !== 'prioritize') continue;
+        try {
+          const base = `${jiraBaseUrl()}/rest/api/2/issue/${encodeURIComponent(key)}`;
+          if (st === 'ready for qa') {
+            const tr = await apJson(`${base}/transitions?_=${Date.now()}`);
+            const all = tr && Array.isArray(tr.transitions) ? tr.transitions : [];
+            const t = all.find((x) => x && x.to && String(x.to.name || '').trim().toLowerCase() === 'prioritize')
+              || all.find((x) => x && String(x.name || '').trim().toLowerCase() === 'prioritize');
+            if (!t) throw new Error('transição para Prioritize indisponível');
+            await apJson(`${base}/transitions`, { method: 'POST', headers: AP_W, body: JSON.stringify({ transition: { id: String(t.id) } }) });
+          }
+          if (String((f.priority && f.priority.name) || '').trim().toLowerCase() !== 'highest') await apSetHighest(base);
+          ok.push(key);
+          apDone(today, key);
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          if (msg === 'sessao') throw e;
+          prioritizeLog(`auto ${key}: ${msg}`);
+          const n = (apFails.get(key) || 0) + 1;
+          apFails.set(key, n);
+          if (n >= 3) apDone(today, key);
+        }
+      }
+      if (ok.length) {
+        showToast(`⚡ Prioritize automático: ${ok.join(', ')}`, 5000);
+        const cur = String(state.issueKey || getIssueKey() || '').toUpperCase();
+        if (cur && ok.includes(cur)) { try { await refreshComments(); } catch (e) { prioritizeLog(e); } }
+      }
+    } catch (e) {
+      prioritizeLog(e);
+    } finally {
+      apBusy = false;
+    }
+  }
+  try {
+    setTimeout(() => { autoPrioTick().catch(prioritizeLog); }, 8000);
+    setInterval(() => { autoPrioTick().catch(prioritizeLog); }, 60000);
   } catch (e) { prioritizeLog(e); }
   function handleCheckError(err) {
     const kind = err && err.kind;
@@ -5631,6 +5970,21 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     dHour.appendChild(dHour.input);
     dHour.appendChild(dHint);
     wrap.appendChild(dHour);
+    try {
+      const apSec = newSec('Automação');
+      const ap = buildCheckboxRow('autoPrioritize', 'Prioritize automático no dia da entrega');
+      ap.input.addEventListener('change', () => {
+        try {
+          savePref('autoPrioritize', ap.input.checked);
+          if (prefs.autoPrioritize) { GM_setValue('uhub-autoprio-last', ''); autoPrioTick().catch(prioritizeLog); }
+        } catch (e) { prioritizeLog(e); }
+      });
+      apSec.appendChild(ap.row);
+      const apHint = mk('div');
+      apHint.className = 'sp-hint';
+      apHint.textContent = 'A partir das 7:00, issues em Ready for QA com "Ficar pronto" hoje, em que você é responsável, solicitante ou seguidor, vão para Prioritize com prioridade Highest. Cada issue uma vez por dia.';
+      apSec.appendChild(apHint);
+    } catch (e) { prioritizeLog(e); }
     return frag;
   }
   function buildNotifyStatusSection() {
@@ -9154,6 +9508,16 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
           if (s1 && !a.querySelector(':scope > #uhub-ac-shell')) acGeoApply(a, s1);
           placeMyAvatar();
         }
+        // depois de enviar, o Jira desmonta o editor antigo (~1 s). Reabrir antes disso prendia o editor visual ao
+        // quadro antigo: campo branco e sem digitacao. Espera o desmonte (limite 5 s) e tenta de novo.
+        try {
+          if (acPre.sentEd && !acPre.sentEd.removed && Date.now() - acPre.sentAt < 5000) {
+            clearTimeout(acPre.sentT);
+            acPre.sentT = setTimeout(acPreKick, 120);
+            return;
+          }
+          acPre.sentEd = null;
+        } catch (e) { acPre.sentEd = null; acPreLog(e); }
         if (!acPreGate()) return;
       }
       if (acPre.fails >= 3) { if (!a.classList.contains('uhub-ac-live')) a.classList.add('uhub-ac-live'); return; }
@@ -10710,7 +11074,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     } catch (e) { try { diag({ kind: 'own-post', err: String((e && e.message) || e) }); } catch {} }
   }
   function onSubmitIntent() {
-
+    try { acPre.sentAt = Date.now(); acPre.sentEd = tinyEditor(); } catch (e) { acPreLog(e); }
     editorGen += 1;
     closeSendCheck();
     ownPost = { at: Date.now(), before: new Set(domCommentIds(scrollAreaEl())) };
@@ -11687,6 +12051,27 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
         if (rb.getAttribute('aria-label') !== ra) rb.setAttribute('aria-label', ra);
       }
     } catch (e) { attRenameLog(e); }
+    try {
+      const th = li.querySelector('.attachment-thumb');
+      let ib = th ? th.querySelector(':scope > .uhub-att-info') : null;
+      const isVidF = /\.(mp4|m4v|mov|webm|ogv)$/i.test(ref.file || '');
+      const isPdfF = /\.pdf$/i.test(ref.file || '');
+      const want = !!th && !isZipAttachmentLi(li, ref) && (isVidF || isPdfF || isImageAttachmentLi(li, ref));
+      if (want && !ib) {
+        ib = mk('button');
+        ib.type = 'button';
+        ib.className = 'uhub-att-info';
+        ib.setAttribute('aria-expanded', 'false');
+        ib.innerHTML = ICON_INFO;
+        th.appendChild(ib);
+      } else if (!want && ib) { ib.remove(); ib = null; }
+      if (ib) {
+        const it = isPdfF ? 'Informações do PDF' : (isVidF ? 'Informações do vídeo' : 'Informações da imagem');
+        if (ib.title !== it) ib.title = it;
+        const ia = `${it}: ${ref.file}`;
+        if (ib.getAttribute('aria-label') !== ia) ib.setAttribute('aria-label', ia);
+      }
+    } catch (e) { attInfoLog(e); }
     const title = 'Citar este anexo no novo comentário';
     if (b.title !== title) b.title = title;
     const aria = `Citar ${ref.file} no novo comentário`;
@@ -11697,6 +12082,73 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   // ---------- Renomear anexo ---------- O Jira nao tem "renomear": o script le o arquivo em memoria (sem download),
   // sobe com o nome novo, confere e so entao apaga o original. Se algo falhar, o original continua intacto.
   const ICON_RENAME = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.6 2.4a1.6 1.6 0 0 1 2.3 2.3L5.4 12.2 2.2 13l.8-3.2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9.4 3.6l2.3 2.3" stroke="currentColor" stroke-width="1.4"/></svg>';
+  // ---------- Metadados pela miniatura ---------- Mesmo painel do (i) do visualizador, ancorado no botao da miniatura.
+  // Nunca sai da tela: alinha pela direita do botao, encosta na borda se faltar espaco e abre para cima se faltar embaixo.
+  // Acompanha rolagem, redimensionamento e o crescimento do conteudo, sem piscar.
+  const ICON_INFO = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.4" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.9" fill="currentColor"/></svg>';
+  function attInfoLog(e) { try { diag({ kind: 'att-info', err: String((e && e.message) || e) }); } catch {} }
+  function attInfoFit(host, btn) {
+    const pop = host.querySelector('.bv-info-pop');
+    if (!pop) return;
+    let ro = null;
+    let mo = null;
+    let raf = 0;
+    const cleanup = () => {
+      try {
+        if (ro) ro.disconnect();
+        if (mo) mo.disconnect();
+        window.removeEventListener('scroll', onMove, true);
+        window.removeEventListener('resize', onMove);
+      } catch (e) { attInfoLog(e); }
+    };
+    const place = () => {
+      try {
+        if (!pop.isConnected) { cleanup(); return; }
+        if (!btn.isConnected) { cleanup(); pop.remove(); return; }
+        const m = 8;
+        const vw = document.documentElement.clientWidth || window.innerWidth;
+        const vh = window.innerHeight;
+        const r = btn.getBoundingClientRect();
+        const w = pop.offsetWidth;
+        const h = pop.offsetHeight;
+        const left = Math.max(m, Math.min(r.right - w, vw - w - m));
+        let top = r.bottom + 6;
+        if (top + h > vh - m) {
+          const up = r.top - 6 - h;
+          top = up >= m ? up : Math.max(m, vh - m - h);
+        }
+        const L = `${Math.round(left)}px`;
+        const T = `${Math.round(top)}px`;
+        if (pop.style.left !== L) pop.style.left = L;
+        if (pop.style.top !== T) pop.style.top = T;
+      } catch (e) { attInfoLog(e); }
+    };
+    function onMove() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; place(); });
+    }
+    place();
+    try { if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(place); ro.observe(pop); } } catch (e) { attInfoLog(e); }
+    try { mo = new MutationObserver(() => { if (!pop.isConnected) cleanup(); }); mo.observe(host, { childList: true }); } catch (e) { attInfoLog(e); }
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+  }
+  function attInfoToggle(btn, li) {
+    try {
+      const r = attachmentRef(li);
+      const item = r ? bvCollectImages().find((x) => x.id === r.id) : null;
+      if (!item) { showToast('Sem detalhes disponíveis para este arquivo', 2500); return; }
+      let host = gid('uhub-att-info-host');
+      if (!host) {
+        host = mk('div');
+        host.id = 'uhub-att-info-host';
+        document.body.appendChild(host);
+      }
+      const p = bvToggleInfo(host, item, btn);
+      if (p && typeof p.catch === 'function') p.catch(attInfoLog);
+      attInfoFit(host, btn);
+    } catch (e) { attInfoLog(e); }
+  }
   const attRenaming = new Set();
   function attRenameLog(e) { try { diag({ kind: 'rename', err: String((e && e.message) || e) }); } catch {} }
   function attSplitName(file) {
@@ -12168,12 +12620,15 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (btn.getAttribute('aria-label') !== tip) btn.setAttribute('aria-label', tip);
   }
   function onUhubButtonClick(ev) {
-    const t = ev.target && ev.target.closest ? ev.target.closest('.uhub-att-cite, .uhub-att-rename, .uhub-att-inspect, .uhub-reply-btn, .uhub-attg-chip, .uhub-cmt-copy') : null;
+    const t = ev.target && ev.target.closest ? ev.target.closest('.uhub-att-cite, .uhub-att-rename, .uhub-att-info, .uhub-att-inspect, .uhub-reply-btn, .uhub-attg-chip, .uhub-cmt-copy') : null;
     if (!t) return;
     ev.preventDefault();
     ev.stopPropagation();
     try {
-      if (t.classList.contains('uhub-att-inspect')) {
+      if (t.classList.contains('uhub-att-info')) {
+        const li = t.closest('li.attachment-content');
+        if (li) attInfoToggle(t, li);
+      } else if (t.classList.contains('uhub-att-inspect')) {
         const li = t.closest('li.attachment-content');
         const r = li && attachmentRef(li);
         if (!r) { showToast('Não foi possível identificar a imagem', 3000); return; }
@@ -13111,7 +13566,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
       const sw = stageEl ? stageEl.clientWidth : 0;
       const sh = stageEl ? stageEl.clientHeight : 0;
       if (!nw || !nh || !sw || !sh) return '100';
-      return (nw > sw - 144 || nh > sh - 40) ? 'fit' : '100';
+      let padV = 40;
+      try { if (stageEl && stageEl.nodeType === 1) { const cs = getComputedStyle(stageEl); padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0); } } catch (e) { bvActLog(e); }
+      return (nw > sw - 144 || nh > sh - padV) ? 'fit' : '100';
     } catch (e) {
       console.warn('[Jira layout] zoom Auto:', e);
       return '100';
@@ -13119,7 +13576,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
   }
   function bvZoomLabel() {
     if (bv.zoom === 'auto') {
-      const m = bvAutoMode(bv.natW, bv.natH, { clientWidth: bv.stgW || 0, clientHeight: bv.stgH || 0 });
+      const m = bvAutoMode(bv.natW, bv.natH, q1('#uhub-beta-viewer .bv-stage') || { clientWidth: bv.stgW || 0, clientHeight: bv.stgH || 0 });
       return m === 'fit' ? 'Auto · Ajustar' : 'Auto · 100%';
     }
     return bv.zoom === 'fit' ? 'Ajustar' : (bv.zoom === '100' ? '1:1 (100%)' : `${bv.zoom}%`);
@@ -13129,7 +13586,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     const zMode = bv.zoom === 'auto' ? bvAutoMode(nw, naturalHeight, stageEl) : bv.zoom;
     if (zMode === 'fit') {
       const availW = Math.max(200, (stageEl ? stageEl.clientWidth : window.innerWidth) - 144);
-      const availH = (stageEl && stageEl.clientHeight) ? stageEl.clientHeight - 40 : 0;
+      let padV = 40;
+      try { if (stageEl && stageEl.nodeType === 1) { const cs = getComputedStyle(stageEl); padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0); } } catch (e) { bvActLog(e); }
+      const availH = (stageEl && stageEl.clientHeight) ? stageEl.clientHeight - padV : 0;
       let w = availW;
       if (naturalHeight && availH > 100) w = Math.min(availW, Math.floor((availH * nw) / naturalHeight));
       return Math.max(40, w);
@@ -14418,6 +14877,9 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     if (bv.mode === 'compare' && !hasCompare) bv.mode = 'single';
     const isComparing = bv.mode === 'dm' || bv.mode === 'compare';
 
+    try {
+      if (!bv.lightLoaded) { bv.lightLoaded = true; bv.lightStage = !!GM_getValue('uhub-bv-light-ui', false); }
+    } catch (e) { bvActLog(e); }
     el.classList.toggle('bv-light-bg', !!bv.lightStage);
     { const oldList = el.querySelector('.bv-strip-list'); bv.stripX = oldList ? oldList.scrollLeft : 0; }
     let dmAnim = '', dmOldW = 0;
@@ -14659,11 +15121,12 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
     bgBtn.type = 'button';
     bgBtn.className = 'bv-icon-btn bv-ico';
     bgBtn.innerHTML = bv.lightStage ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
-    bgBtn.title = 'Alternar fundo (claro/escuro)';
+    bgBtn.title = 'Alternar interface (clara/escura)';
     bgBtn.setAttribute('aria-label', bgBtn.title);
     bgBtn.addEventListener('click', () => {
       bv.lightStage = !bv.lightStage;
       el.classList.toggle('bv-light-bg', bv.lightStage);
+      try { GM_setValue('uhub-bv-light-ui', !!bv.lightStage); } catch (e) { bvActLog(e); }
       bgBtn.innerHTML = bv.lightStage ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
     });
 
@@ -14847,7 +15310,7 @@ html.uhub-wide #description-val .user-content-block, html.uhub-wide #description
             clearTimeout(done);
             if (open) { grow(); return; }
             clearTimeout(wait);
-            wait = setTimeout(expand, 1500);
+            wait = setTimeout(expand, 1000);
           } catch (e) { bvActLog(e); }
         });
         b.addEventListener('mouseleave', shrink);
